@@ -264,6 +264,7 @@ versionCode from the tag (`v1.2.3` → 10203).
 12. **Viral quality, knowledge base, toolbox** — built except step 3's recorded library (waits on my pick of a source): steps 0–7 done by 2026-10-30 (see *Phase 12*)
 13. **Frame-exact cuts** — built 2026-11-04 (see *Phase 13*); no outside editor
 14. **Declutter** — built 2026-11-05 (see *Phase 14*)
+15. **Around my editing apps** — proposed 2026-12-02, waiting for my answers (see *Phase 15*)
 
 ## Waiting on me
 
@@ -909,3 +910,173 @@ Build (after the mockup):
   migration 0033). Dragged there or picked on its page, its posts that hadn't gone out are cancelled; nothing moves it
   out by itself (renders, comments, Claude's saves); dragged back out it's an ordinary card again. Newest first, with
   the day it went in
+
+## Phase 15 (proposed 2026-12-02): the app around my editing apps
+
+Not built yet. I read it, answer the questions at the end, and then Claude builds it in the order below.
+
+### Why
+
+I will edit my videos in editing apps made by other companies, on my Android phone and on Linux. I have not picked one
+yet. So the app stops being the place where Claude designs each video. The app does everything around the editing:
+ideas, scripts, sources, help while filming, the boring cuts, checks and posting. It does this for three pages:
+Qalam & Siwaak, my personal brand and Gentle Return. It must use few Claude tokens and only free tools.
+
+### Decided (2026-12-02)
+
+| Topic | Decision |
+|---|---|
+| Clipping pages | Blox Moments and Long Story Short are removed, with the Whop and Vyro campaigns and their signed-in windows. Their code goes; their data stays in the database. The clipping engine stays, because Gentle Return's lecture clips use it (`islamic/lectures.ts`) |
+| Tools | Free tools only |
+| Qalam & Siwaak | A new page in the app. It is a Canadian brand: a premium writing pen with a siwāk inside, launched by its founder ʿAbdullah; I work on its strategy, marketing and launch. The facts are in `~/personal-knowledge/qalam-and-siwaak.md` and in the Google Doc *Brand World and Strategy* |
+
+### Who does what
+
+| Who | What |
+|---|---|
+| The app | Keeps every idea and card. Does the mechanical work: transcripts, cuts, light, sound, source lookups, checks. Makes the videos that follow a fixed template by itself. Hands every other video to the editing app, takes the finished video back, checks it, and posts it or hands it to Instagram |
+| Claude (Claude Code) | Once a week per page: ideas, Gentle Return and Qalam & Siwaak drafts, the best moments of new lectures. Hooks and Directions on my click, as now |
+| Me | I write my personal brand scripts, film, record my voice, polish in the editing app and approve |
+| The editing app | The creative polish: captions styling, graphics, timing by feel |
+
+### Which editing apps (all free)
+
+- **Phone: Edits** (Instagram's own app). It is free, adds no watermark, has a teleprompter and captions, and posts
+  straight to Instagram. It only exists on phones.
+- **Laptop: Kdenlive.** It is free and made for Linux. It writes captions with Whisper, removes backgrounds, and opens
+  timelines made by other programs (OpenTimelineIO).
+- **3D for Qalam & Siwaak: Blender** on the desktop, which is already installed.
+- Not chosen: **CapCut**, because a free export gets a watermark as soon as one paid item is in it, it has no Linux
+  app, and it pushes music. **DaVinci Resolve** (free) on Linux, because it cannot open the phone's video sound (AAC),
+  opens its video (H.264) only in part, and does not support the laptop's Intel graphics.
+- The app never depends on one editing app. It hands over plain files, so I can switch apps at any time.
+
+### How work goes to the editing app and comes back
+
+1. **Open in editor** on a card. On the laptop, the app makes a folder `~/Videos/Content Studio/<card title>/`. It holds
+   the rough cut as separate clips on a timeline (an OpenTimelineIO file that Kdenlive opens), the captions as an
+   `.srt` file, the overlays (the tracker, ayah and hadith cards) as see-through PNG pictures, and the script with its
+   notes as a text file. On the phone, the same files go into the gallery, ready to open in Edits.
+2. **The finished video comes back.** On the phone, I share the export to the app and pick the card. On the laptop, I
+   save the export into the card's folder with `final` in its name, and the app picks it up. It lands on the card as
+   the final version.
+3. **The final check runs by itself, with no Claude.** It checks that there is no music (the music check catches a song
+   that an editing app added), the loudness, the size and the length. It compares Whisper's words with the script, and
+   it checks the caption against the page's rules. A problem shows as one red line on the card. Approve waits until
+   the line is gone.
+
+### Gentle Return: from the idea to the post, all in the app
+
+1. **Ideas.** A bank of topics made from the sources: the chapters of Riyāḍ aṣ-Ṣāliḥīn, an-Nawawī's forty hadith, the
+   names of Allāh, the stories of the prophets as the Qur'ān tells them, and du'ās. The bank follows the Islamic
+   calendar, and the moon decides the exact days: Rajab starts about 11 December 2026, Sha'bān about 9 January 2027,
+   and Ramaḍān about 8 February 2027. So the Ramaḍān scripts must be ready by the end of January.
+2. **Sources first.** Claude takes every ayah and hadith from the app's own copies, never from memory. The app already
+   has the Qur'ān (Tanzil, with Saheeh International). It gets a hadith copy with gradings (`fawazahmed0/hadith-api`:
+   free and public domain). Claude may only use a hadith that this copy grades ṣaḥīḥ or ḥasan. The card shows each
+   source's exact words, its grade, a link to quran.com or sunnah.com, and a box *I checked this*. Approve waits until
+   every box is ticked.
+3. **Scripts.** Claude writes a week of scripts in one Claude Code session (seven scripts from one prompt). Each script
+   teaches one clear thing. It opens with a hook taken from the source itself (a question, or a surprising true fact),
+   then gives the story or the meaning, and ends with one thing to do today. Under Notes, each line gets its scene,
+   for example "night sky" or "empty desert road".
+4. **My voice.** A *Record* button on the phone shows the script as a teleprompter while it records my voice. The
+   recording lands on the card. Any other recorder app also works: I share its file to the card.
+5. **Making the video, with no Claude.** One fixed template does it all. Whisper times my words, with a list of Islamic
+   words so that it spells them right (Allāh, ṣalāh, Rasūlullāh ﷺ). The scenery changes with my sentences. The Arabic
+   ayah and its English meaning appear while I read it, and the hadith card appears with its reference. Captions are
+   clean, my voice is cleaned, and there is no music. The scenery comes from a scenery library: my own footage and free
+   stock clips from Pexels and Pixabay. The app removes the stock clips' sound and uses its face detector to reject any
+   clip that shows a person's face.
+6. **Polish, only if I want it.** *Open in editor* works here too.
+7. **Lecture clips.** The app keeps a list of allowed channels. I mark each channel once, when it says it allows clips
+   or when its videos are under Creative Commons. Once a week the app looks for new lectures on those channels
+   (`yt-dlp`, free), downloads them and transcribes them on the home PC with the graphics card. Then one Claude call
+   per lecture picks its best reminders that stand alone. The clipping engine cuts them, names the speaker on screen
+   and credits the channel in the caption. The clips wait in Review.
+8. **Mix.** One video a day: about half my originals, half lecture clips (as decided before).
+
+### Qalam & Siwaak
+
+What exists already: the strategy document, the Instagram content plan (posts P01 to P09) and the launch calendar.
+The pre-reveal runs until 26 December 2026, the reveal is 3 to 7 January 2027, and the Founding Edition opens on
+8 January 2027. Ramaḍān and Eid come after it.
+
+1. **The calendar as cards.** Each planned post is a card with its date, on the board and in the Calendar.
+2. **Drafts.** Claude drafts the posts in the brand's voice, in one session a week: captions, carousel slides and Reel
+   scripts. It reads the strategy document for this.
+3. **A brand check, with no Claude.** It runs on every caption and every slide's words. It flags the words to avoid
+   (luxury, first of its kind, deal, sale, hurry, last chance, insane, must-have), any health claim about the siwāk,
+   more than five hashtags, "regularly $120", a Qur'ān verse without its named translation, and "Allah" or "the Prophet"
+   written without the brand's care (Allāh, the Prophet ﷺ).
+4. **Shot lists.** Each Reel card gets a shot list built from the brand's photo rules: hands only, one soft light and a
+   white card, gloves and black clothes, an ivory or black background. The phone shows the list while I film.
+5. **Carousels.** Claude makes the slides with the app's carousel tool: 4:5, ivory and black in turn, one serif font and
+   the calligraphic mark. The app checks each cover for the 3:4 crop of the profile grid.
+6. **Reels.** Real pens filmed with hands only, then edited in Edits or Kdenlive. Until real pens can be filmed, 3D
+   turntables of the pen made in Blender.
+
+### Personal brand
+
+1. **Ideas.** *+ New idea* on the phone also takes a voice note. Whisper turns it into text, and it lands as a card in
+   Ideas.
+2. **Once a week**, one Claude Code session reads the open ideas, the series and the lessons. It suggests up to five
+   new ideas and names the three best to film next. Hooks and Directions stay on my click.
+3. **Scripts.** I write them. Claude never rewrites them.
+4. **Filming.** The teleprompter in Edits, or the app's *Record* screen.
+5. **The rough cut, with no Claude.** The app matches my takes to the lines of my script and keeps the last full take of
+   each line. It cuts on the pauses, drops false starts, fixes the light and takes out the room noise. Then *Open in
+   editor*, where I add captions, the tracker and graphics.
+6. **Milestones** go the same way, with more care in the editing app.
+
+### Tokens
+
+- Claude does only what needs judgement: choosing and writing for Gentle Return and Qalam & Siwaak, picking lecture
+  moments, ideas once a week, and Hooks and Directions on my click.
+- Everything else is mechanical and costs no tokens: transcripts, cuts, light, sound, source lookups, the template, the
+  checks.
+- One Claude Code session a week per page, instead of one per video. The commands print only what Claude needs.
+- These stop: Claude designing each episode (`npm run edit` designs), the AI score before each render, and the in-app
+  agent that fixes an edit before its render. A template does not need them.
+- Background jobs stay on Haiku and wait while my usage is high, as now.
+
+### Better free tools at each step
+
+| Step | Now | Proposed |
+|---|---|---|
+| Voice clean-up | FFmpeg's `afftdn` | DeepFilterNet (free, runs on the laptop's processor) |
+| Transcripts | Whisper `small` on the laptop | Whisper `large-v3-turbo` on the home PC's graphics card, with the Islamic word list; `small` stays as the fallback |
+| Hadith | Claude's memory, checked by me | The graded hadith copy, then checked by me |
+| Scenery | None (generated clips were deleted on 2026-11-05) | My footage, then Pexels and Pixabay with faces rejected |
+
+### What leaves, what stays, what is new
+
+- **Leaves:** the clipping pages, the Whop and Vyro campaigns and their windows, Claude's per-episode designs, the AI
+  score before a render, and the in-app fix agent.
+- **Stays:** the board, the card page, series, the calendar, carousels, comments and lessons, Knowledge, Toolbox, the
+  phone app, the render engine (for the template and carousels), the clipping engine (for lectures) and the Qur'ān copy.
+- **New:** the Qalam & Siwaak page with its brand check; the hadith copy and the source boxes; the Gentle Return
+  template and scenery library; *Record* with a teleprompter on the phone; voice notes as ideas; the rough cut from
+  the script; *Open in editor* and the final version coming back; the final check; the weekly scan of lecture channels.
+
+### Order of work
+
+1. Remove the clipping pages. Add the Qalam & Siwaak page with its launch calendar and brand check. This comes first,
+   because the pre-reveal is running now and the launch is on 8 January.
+2. The hadith copy and the source boxes, so Gentle Return is accurate.
+3. The Gentle Return template, the scenery library and *Record* on the phone, in time for the Ramaḍān scripts in
+   January.
+4. *Open in editor*, the final version coming back, and the final check.
+5. The rough cut from the script, for the personal brand.
+6. The weekly scan of lecture channels.
+7. Voice notes as ideas, and the weekly idea session.
+
+### Questions for me
+
+1. Qalam & Siwaak: who posts on @qalamandsiwaak, and who approves a post: me, ʿAbdullah, or both?
+2. Qalam & Siwaak: do I have real pens to film, or does ʿAbdullah film them?
+3. Qalam & Siwaak: may Claude draft the captions, slides and Reel scripts for approval, in the brand's voice?
+4. Posting: should I set up Meta's developer app so the app posts by itself (Phase 0, not done yet)? Or should I post
+   from Edits or with Instagram's own scheduler, which is free and needs no setup?
+5. Gentle Return: are free stock clips (Pexels, Pixabay) fine for the scenery, even though other pages use the same
+   clips?
