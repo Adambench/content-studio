@@ -61,7 +61,10 @@ section you need.
   approves, rejects or submits: those need the user's click. Never give Claude a publish tool. Footage landing on a
   card doesn't start an edit: I tell Claude Code. The one exception: a voice recording on a Gentle Return card, once
   transcribed, makes its video by itself (`islamic/voice-video.ts`: the script's last full take of each sentence, the
-  cleaned voice, captions spelled as the script, the ayah/hadith cards while I read them, scenery behind; no model).
+  cleaned voice, captions spelled as the script, the ayah/hadith cards while I read them, scenery behind; no model)
+  as a Kdenlive project (`islamic/kdenlive.ts`, `~/Videos/Content Studio/<card>/`; never write over a project): I
+  finish it there (*Open in Kdenlive* on the card, laptop), and a video exported into that folder becomes the card's
+  render, in Review. Without Kdenlive the app renders it.
 - **Every comment I leave on a video is a lesson** (`knowledge/lessons.ts`): fixing it also records the general rule
   (a Knowledge rule, source `comments`, or the lesson it repeats) via `resolve_note` or `npm run notes -- fix`.
   Lessons go into every prompt that picks, makes or judges a video (`lessonsText`), and the check before a render
@@ -136,7 +139,7 @@ section you need.
   <words>` (ṣaḥīḥ/ḥasan hadith that say them); a week of scripts in one file, `check <file>` then `add <file>` (cards
   in Ready to film, sources to tick in Notes; quote lines are `> [94:5-6] …` and `> [Bukhari 6416] …`, `Scenery:` in
   Notes picks what plays behind, `Caption:`/`Hashtags:` the post text; Approve waits for each source ticked `- [x]`);
-  `make <card>` (the video from its voice now); `scenery [add <file|folder> "<tags>"]`;
+  `make <card>` (its Kdenlive project from the voice now; `--render`: the app renders it); `scenery [add <file|folder> "<tags>"]`;
   `pexels <key>`. Write the week in one session: read the brief once, look sources up, write the file, add it.
 - `npm run db:generate -w server` after editing `server/src/db/schema.ts` (migrations run on startup). drizzle-kit
   drops `ON DELETE` from foreign keys it adds with `ALTER TABLE`: check the SQL.

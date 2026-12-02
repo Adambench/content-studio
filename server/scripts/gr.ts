@@ -7,7 +7,7 @@
 //   npm run gr -- find <words…> [--all] hadith that say these words, ṣaḥīḥ and ḥasan only (--all: weak ones too)
 //   npm run gr -- check <file>          check a file of scripts (every quote against the copies), saving nothing
 //   npm run gr -- add <file>            a card for each script in the file, Ready to film, with its sources in Notes
-//   npm run gr -- make <card> [--no-render]   the video from the card's voice recording now (the app also does it
+//   npm run gr -- make <card> [--render|--no-render]   a Kdenlive project from the card's voice recording (--render: the app renders it instead; the app also does it
 //                                       by itself once a recording is transcribed)
 //   npm run gr -- scenery               the scenery library; `scenery add <file|folder> "<what it shows>"` adds my own
 //   npm run gr -- pexels <key>          a free Pexels API key (pexels.com/api), for stock scenery with nobody in it
@@ -21,7 +21,7 @@ import { lookupHadith, searchHadith } from '../src/islamic/hadith';
 import { lookupAyat, TRANSLATION } from '../src/islamic/quran';
 import { addScenery, listScenery, pexelsKey } from '../src/islamic/scenery';
 import { checkScript, withSources } from '../src/islamic/script';
-import { makeFromVoice, voiceOf } from '../src/islamic/voice-video';
+import { makeForEditing, makeFromVoice, voiceOf } from '../src/islamic/voice-video';
 import { lessonsText } from '../src/knowledge/lessons';
 import { setSetting } from '../src/lib/settings';
 import { createPiece, getPiece, updateWorking } from '../src/services/pieces';
@@ -251,8 +251,8 @@ switch (cmd) {
     break;
   case 'make': {
     const p = card(args.join(' '));
-    const made = await makeFromVoice(p.id, { render: !flags.has('--no-render') });
-    console.log(`${getPiece(p.id).title}: v${made.version}, ${made.seconds} s${made.renderQueued ? ', rendering (the app renders it)' : ''}${made.notes.map((n) => `\n  · ${n}`).join('')}`);
+    const made = flags.has('--render') || flags.has('--no-render') ? { ...(await makeFromVoice(p.id, { render: !flags.has('--no-render') })), project: null } : await makeForEditing(p.id);
+    console.log(`${getPiece(p.id).title}: v${made.version}, ${made.seconds} s${made.project ? `, Kdenlive project: ${made.project}` : ''}${made.renderQueued ? ', rendering (the app renders it)' : ''}${made.notes.map((n) => `\n  · ${n}`).join('')}`);
     break;
   }
   case 'scenery':

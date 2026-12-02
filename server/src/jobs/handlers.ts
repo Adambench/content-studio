@@ -30,6 +30,7 @@ import { onPitchFailed, pitchDirections } from '../studio/directions';
 import { applyEffect, onEffectFailed } from '../studio/effects';
 import { runTool } from '../compute/run';
 import { scoutJob } from '../toolbox/scout';
+import { importExportJob } from '../islamic/kdenlive';
 import { makeVoiceJob, onMakeVoiceFailed, onVoiceTranscribed } from '../islamic/voice-video';
 
 function setMedia(id: string, values: Partial<typeof schema.media.$inferInsert>) {
@@ -143,6 +144,7 @@ export function registerHandlers() {
   onJobFailed('media.effect', onEffectFailed);
   // Gentle Return: a video from my voice recording and its script (FFmpeg and the template; no model).
   registerJob('islamic.make', makeVoiceJob, 1);
+  registerJob('islamic.import', importExportJob, 1);
   onJobFailed('islamic.make', onMakeVoiceFailed);
   // Creative directions for a video (one Opus call).
   registerJob('direction.pitch', pitchDirections, 1);

@@ -17,6 +17,7 @@ import { createEdit, findEditForPiece, saveEditVersion, startingSpec } from '../
 import { enqueue } from '../jobs/queue';
 import { queueRender } from '../studio/render';
 import { quietSoundOf } from '../studio/room-noise';
+import { exportProject, kdenliveCommand } from './kdenlive';
 import { DEFAULT_SCENERY, pickScenery } from './scenery';
 import { checkQuote, parseScript, withSources, wordsOf, type ScriptUnit } from './script';
 
@@ -25,7 +26,8 @@ import { checkQuote, parseScript, withSources, wordsOf, type ScriptUnit } from '
 // on and said again keeps the second); the rest goes, and the pauses between sentences are kept calm and even. The
 // cleaned voice becomes the narration, its words spelled as the script spells them for the captions; an ayah or a
 // hadith I quote shows on its card while I read it; calm scenery with nobody in it plays behind, a new clip every
-// few seconds on a sentence's end. Then it renders.
+// few seconds on a sentence's end. Then it's written out as a
+// Kdenlive project (kdenlive.ts); without Kdenlive, the app renders it.
 
 const execFile = promisify(execFileCb);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -349,10 +351,30 @@ export function onVoiceTranscribed(m: MediaRow) {
   enqueue('islamic.make', { pieceId: m.pieceId }, { maxAttempts: 1 });
 }
 
+/**
+ * The card's video made ready: a Kdenlive project to finish and export (the card waits in Editing), or, where
+ * Kdenlive isn't installed or the project can't be written, rendered by the app.
+ */
+export async function makeForEditing(pieceId: string): Promise<MadeVideo & { project: string | null }> {
+  if (!kdenliveCommand()) return { ...(await makeFromVoice(pieceId)), project: null };
+  const made = await makeFromVoice(pieceId, { render: false });
+  try {
+    const project = await exportProject(pieceId, made);
+    db.update(schema.pieces).set({ stage: 'edit' }).where(eq(schema.pieces.id, pieceId)).run();
+    emit({ type: 'changed', entity: 'pieces', workspaceId: getPiece(pieceId).workspaceId, id: pieceId });
+    return { ...made, project };
+  } catch (err) {
+    console.error('[kdenlive] could not write the project', err);
+    queueRender(made.editId, 'claude');
+    return { ...made, renderQueued: true, notes: [...made.notes, `No Kdenlive project (${err instanceof Error ? err.message : String(err)}), so the app renders it`], project: null };
+  }
+}
+
 export async function makeVoiceJob({ pieceId }: { pieceId: string }) {
-  const made = await makeFromVoice(pieceId);
+  const made = await makeForEditing(pieceId);
   const piece = getPiece(pieceId);
-  emit({ type: 'job', jobType: 'islamic.make', status: 'done', workspaceId: piece.workspaceId, message: `Made “${piece.title}” from the voice${made.notes.length ? `: ${made.notes.join('; ')}` : ''}` });
+  const ready = made.project ? `“${piece.title}” is ready to open in Kdenlive` : `Made “${piece.title}” from the voice`;
+  emit({ type: 'job', jobType: 'islamic.make', status: 'done', workspaceId: piece.workspaceId, message: `${ready}${made.notes.length ? `: ${made.notes.join('; ')}` : ''}` });
 }
 
 export function onMakeVoiceFailed({ pieceId }: { pieceId: string }, message: string) {

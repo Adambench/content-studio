@@ -95,7 +95,7 @@ export async function lookupAyat(ref: string): Promise<QuranPassage> {
     ayat.push({ n, arabic, meaning: q.meaning.get(`${r.surah}:${n}`) ?? '' });
   }
   const many = ayat.length > 1;
-  const arabic = ayat.map((a) => (many ? `${a.arabic} ﴿${arabicDigits(a.n)}﴾` : a.arabic)).join(' ');
+  const arabic = ayat.map((a) => (many ? `${a.arabic}\u00a0﴿${arabicDigits(a.n)}﴾` : a.arabic)).join(' ');
   const meaning = ayat.map((a) => a.meaning.trim()).join(' ');
   if (arabic.length > MAX_ARABIC || meaning.length > MAX_MEANING) throw new HttpError(400, `${refLabel(r)} is too long for one card: pick fewer ayat.`);
   return { ...r, name: surah.name, english: surah.english, arabicName: surah.arabicName, arabic, meaning, citation: `${surah.name} ${refLabel(r)}`, translation: TRANSLATION };

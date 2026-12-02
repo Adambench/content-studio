@@ -1119,7 +1119,15 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
   compressor) into a new recording on the card, its words spelled as the script spells them. An ayah shows on its card
   (Arabic and meaning, from the Qur'an text) and a hadith on its card while I read it; captions wait meanwhile.
   Scenery plays behind, muted, a new clip every 4 s or more where a sentence ends, crossfading, with a slow camera
-  move. It renders, and the card goes to Review.
+  move. It is then written out as a Kdenlive project (below).
+- **Kdenlive is the default** (2026-12-02, my call; it costs the same tokens as rendering in the app: none).
+  `islamic/kdenlive.ts` writes `~/Videos/Content Studio/<card>/<card>.kdenlive`: my voice, the backgrounds and the
+  ayah/hadith cards (pictures) on their own tracks, the captions as a subtitle track. The card waits in Editing with
+  *Open in Kdenlive* (laptop only). A video exported into that folder comes back as the card's render (sound
+  levelled) and the card goes to Review, so the source ticks still hold Approve. A new recording makes a new numbered
+  project; none is written over. The project has no crossfades, camera moves or card animations (the app's render,
+  `gr make <card> --render`, has them). Tried on a copy of the data: project made, exported with Kdenlive's own
+  engine, video back on the card in Review. Not tried: exporting from Kdenlive's window by hand.
 - **Scenery** (`islamic/scenery.ts`, asset type `scenery`): my own clips (`gr scenery add`), then Pexels when a key is
   set (`gr pexels <key>`): portrait, at least 6 s, sound removed, never one whose page name suggests a person, and with
   the clip tools installed never one where the face scan finds a face. The Notes line `Scenery: night sky, desert
@@ -1143,4 +1151,4 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
 - Gentle Return: record the first voice memo from a card's script and share it to the card; watch what the app makes.
 - Download the files of the claude.ai project *Qalam And Siwaak* into my Google Drive, so Claude can read them for the
   brand brief.
-- Install Edits on the phone and Kdenlive on the laptop, and try one video in each.
+- Install Edits on the phone, and try one video in Edits and one in Kdenlive (Kdenlive is on the laptop already).

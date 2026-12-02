@@ -1,5 +1,6 @@
 import { ChevronLeft, MoreHorizontal } from 'lucide-react';
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
 import { BOARD_COLUMNS, COLUMN_LABELS, columnOf, isWritingColumn, VIDEO_COLUMNS, type BoardColumn, type BoardItem } from '@shared/board';
@@ -13,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Spinner } from '@/components/ui/spinner';
 import { usePhone } from '@/hooks/useMediaQuery';
 import { api, ApiError, errorMessage } from '@/lib/api';
+import { isDesktop } from '@/lib/desktop';
 import { LIST_ORDER, pagePath, sectionOf, sectionsFor, writes } from '@/lib/nav';
 import { keys, queryClient, useBoardData, useCarousel, usePiece } from '@/lib/queries';
 import type { PieceDetail } from '@/lib/types';
@@ -45,6 +47,17 @@ function Sidebar({ items, current, columns }: { items: BoardItem[]; current: Boa
   );
 }
 
+/** On the laptop, a card whose video was prepared for Kdenlive opens it there. */
+function OpenInKdenlive({ pieceId }: { pieceId: string }) {
+  const { data } = useQuery({ queryKey: [...keys.piece(pieceId), 'kdenlive'], queryFn: () => api<{ project: string | null }>(`/pieces/${pieceId}/kdenlive`), enabled: isDesktop });
+  if (!data?.project) return null;
+  return (
+    <Button variant="outline" onClick={() => api(`/pieces/${pieceId}/kdenlive`, { method: 'POST' }).catch((err) => toast.error(errorMessage(err)))}>
+      Open in Kdenlive
+    </Button>
+  );
+}
+
 /**
  * Everything on a card, whatever its stage: on a page I write for, its document (Script, Notes, footage) and its video
  * (renders, comments, Approve), whichever the stage needs first; a clip has only its video. While I write, the video
@@ -62,6 +75,7 @@ function CardBody({ piece, item, writer }: { piece: PieceDetail; item: BoardItem
   return (
     <div className="space-y-8 px-4 pt-2 pb-10 md:px-12 md:pt-5 md:pb-20">
       <CardHeader piece={piece} column={item.column} columns={writer ? BOARD_COLUMNS : VIDEO_COLUMNS} series={item.series} />
+      <OpenInKdenlive pieceId={piece.id} />
       {first}
       {second && <div className="border-t pt-8 md:pt-10">{second}</div>}
     </div>

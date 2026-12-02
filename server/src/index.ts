@@ -20,6 +20,7 @@ import { registerHandlers } from './jobs/handlers';
 import { startWorker, stopWorker } from './jobs/queue';
 import { HttpError } from './lib/http';
 import { initPush } from './lib/push';
+import { watchExports } from './islamic/kdenlive';
 import { startScheduler, stopScheduler } from './publish/scheduler';
 import { authRoutes, cookieSecret, isAuthenticated, isWorker } from './routes/auth';
 import { boardRoutes } from './routes/board';
@@ -138,6 +139,7 @@ startWorker();
 startScheduler();
 startCampaignUpkeep();
 startScoutSchedule();
+watchExports();
 
 await app.listen({ port: config.port, host: config.host });
 console.log(`Content Studio is running on http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);

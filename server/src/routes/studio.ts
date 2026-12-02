@@ -1,3 +1,4 @@
+import { openProject, projectOf } from '../islamic/kdenlive';
 import { existsSync, statSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
@@ -43,6 +44,14 @@ export async function studioRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { id: string } }>('/api/pieces/:id/edit', async (req) => editDetail(createEdit(req.params.id, 'you').id));
+
+  /** The card's Kdenlive project (Gentle Return), and opening it in Kdenlive on this computer. */
+  app.get<{ Params: { id: string } }>('/api/pieces/:id/kdenlive', async (req) => ({ project: projectOf(getPiece(req.params.id).id) }));
+
+  app.post<{ Params: { id: string } }>('/api/pieces/:id/kdenlive', async (req) => {
+    openProject(getPiece(req.params.id).id);
+    return { ok: true };
+  });
 
   app.get<{ Params: { id: string } }>('/api/pieces/:id/renders', async (req) => {
     const edit = findEditForPiece(req.params.id);
