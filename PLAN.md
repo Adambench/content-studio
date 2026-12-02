@@ -1097,8 +1097,50 @@ training guide). More documents will come.
 6. The weekly scan of lecture channels.
 7. Voice notes as ideas, and the weekly idea session.
 
+On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before step 1.
+
+### Built: Gentle Return from script to video (2026-12-02)
+
+- **The hadith copy** (`islamic/hadith.ts`): fawazahmed0/hadith-api in English (Bukhari, Muslim, the four Sunan,
+  Mālik, an-Nawawī's forty, the forty Qudsī), each collection downloaded once (about 25 MB in all) into
+  `<data>/hadith/`. Looked up by reference (Muslim by its ʿAbd al-Bāqī number, 2564 or 2564b, as sunnah.com cites it)
+  or searched by words. Quotable: Bukhari and Muslim, or al-Albānī's grade (else most graders') ṣaḥīḥ or ḥasan.
+  An-Nawawī's forty and the Qudsī have no grades in the copy, so a script cites the original collection instead.
+- **`npm run gr`** (`server/scripts/gr.ts`): the brief for a week's writing (today and the next months in the Hijri
+  calendar from Node's Umm al-Qura calendar, the series, what waits for my voice, what went out in 3 weeks, the lessons,
+  how to write), the sources word for word, and `add <file>`: every script of the week in one file, every quote checked
+  against the copies (an ayah's meaning whole and exact; a hadith's words in its order, graded ṣaḥīḥ or ḥasan), nothing
+  saved while one is wrong. Each card lands in Ready to film with a *Sources* list in Notes (`- [ ]` a link to
+  quran.com or sunnah.com for each).
+- **The video from my voice** (`islamic/voice-video.ts`, job `islamic.make`): it starts by itself once a voice
+  recording on a Gentle Return card is transcribed, or with `gr make <card>`. Each sentence of the script is found in
+  the recording; the last full take is kept, and false starts, stumbles and retakes go. The pauses become even: 0.4 s
+  inside a line, 0.6 s between lines, 0.75 s around a quote. The voice is cleaned (room noise, rumble, a gentle
+  compressor) into a new recording on the card, its words spelled as the script spells them. An ayah shows on its card
+  (Arabic and meaning, from the Qur'an text) and a hadith on its card while I read it; captions wait meanwhile.
+  Scenery plays behind, muted, a new clip every 4 s or more where a sentence ends, crossfading, with a slow camera
+  move. It renders, and the card goes to Review.
+- **Scenery** (`islamic/scenery.ts`, asset type `scenery`): my own clips (`gr scenery add`), then Pexels when a key is
+  set (`gr pexels <key>`): portrait, at least 6 s, sound removed, never one whose page name suggests a person, and with
+  the clip tools installed never one where the face scan finds a face. The Notes line `Scenery: night sky, desert
+  dunes` picks what plays, in turn; without it, ten calm defaults. With nothing at all, three slow gradients in the
+  page's colours.
+- Tried here on a copy of the data: lookups and search; `add` refusing a weak hadith, a misquote and a wrong ayah; a
+  pretend voice memo (espeak, a false start and a stumble, room noise) made into a 25 s video with both slips cut and
+  the ayah card on its line; Pexels against a stand-in (the clip named "woman walking" refused). Not tried: a real
+  voice memo through Whisper, Pexels itself, the face scan on stock clips (no clip tools here).
+- **Sources hold Approve**: while a line of the Notes' *Sources* list is still `- [ ]`, Approve says which to check and
+  tick (`- [x]`, typed in Notes). Making the video again keeps my ticks.
+- **The caption**: the file's `Caption:` and `Hashtags:` go to the card's Instagram post text, with every source cited
+  at its end when the caption doesn't name it.
+- Still to build from steps 2 and 3: *Record* with the script as a teleprompter on the phone. Until then, any recorder
+  app works: share the recording to the card.
+
 ### Waiting on me
 
+- Gentle Return: get a free Pexels API key (pexels.com/api) and give it to the app (`npm run gr -- pexels <key>`), or
+  add my own scenery clips (`npm run gr -- scenery add <folder> "<what they show>"`).
+- Gentle Return: record the first voice memo from a card's script and share it to the card; watch what the app makes.
 - Download the files of the claude.ai project *Qalam And Siwaak* into my Google Drive, so Claude can read them for the
   brand brief.
 - Install Edits on the phone and Kdenlive on the laptop, and try one video in each.

@@ -1,0 +1,365 @@
+import { execFile as execFileCb } from 'node:child_process';
+import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { EDIT_FORMATS, newEditId, type EditClip, type EditOverlay, type EditSpec } from '../../../shared/edit';
+import { libraryScene, sceneSeconds, type SceneFill } from '../../../shared/scene-library';
+import { normalizeDraft, type Transcript, type TranscriptWord } from '../../../shared/types';
+import { config } from '../config';
+import { db, newId, schema } from '../db';
+import { requireBinary } from '../lib/bin';
+import { badRequest } from '../lib/http';
+import { emit } from '../lib/events';
+import { adoptFile, mediaPath, readTranscript, type MediaRow } from '../services/media';
+import { getPiece, getWorkspace, updateWorking } from '../services/pieces';
+import { createEdit, findEditForPiece, saveEditVersion, startingSpec } from '../studio/edits';
+import { enqueue } from '../jobs/queue';
+import { queueRender } from '../studio/render';
+import { quietSoundOf } from '../studio/room-noise';
+import { DEFAULT_SCENERY, pickScenery } from './scenery';
+import { checkQuote, parseScript, withSources, wordsOf, type ScriptUnit } from './script';
+
+// Gentle Return's videos, made from my voice with no model call: the script says what I meant to say, the recording
+// what I said. Each sentence of the script is found in the recording and its last full take kept (a line I stumbled
+// on and said again keeps the second); the rest goes, and the pauses between sentences are kept calm and even. The
+// cleaned voice becomes the narration, its words spelled as the script spells them for the captions; an ayah or a
+// hadith I quote shows on its card while I read it; calm scenery with nobody in it plays behind, a new clip every
+// few seconds on a sentence's end. Then it renders.
+
+const execFile = promisify(execFileCb);
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+/** A recorded word, simplified for matching ("Allah's," → "allahs"). */
+const norm = (w: string) => wordsOf(w).join('');
+const NUMBERS: Record<string, string> = { '0': 'zero', '1': 'one', '2': 'two', '3': 'three', '4': 'four', '5': 'five', '6': 'six', '7': 'seven', '8': 'eight', '9': 'nine', '10': 'ten', '11': 'eleven', '12': 'twelve', '20': 'twenty', '30': 'thirty', '40': 'forty', '99': 'ninetynine', '100': 'hundred' };
+const canon = (w: string) => NUMBERS[w] ?? w;
+
+function close(a: string, b: string) {
+  a = canon(a);
+  b = canon(b);
+  if (a === b) return true;
+  if (a.length >= 5 && b.length >= 5 && (a.startsWith(b) || b.startsWith(a))) return true;
+  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+  // One letter apart.
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + (a.length >= b.length ? 1 : 0)) === b.slice(i + (b.length >= a.length ? 1 : 0));
+}
+
+type Take = { unit: number; s: number; e: number; score: number; pairs: [number, number][] };
+
+/** Where a unit (its words) was said, starting at recorded word `from`: the words matched, in order. */
+function matchAt(unit: string[], heard: string[], from: number): Take | null {
+  const end = Math.min(heard.length, from + Math.ceil(unit.length * 1.6) + 4);
+  const w = heard.slice(from, end);
+  const n = unit.length;
+  const m = w.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) dp[i][j] = close(unit[i - 1], w[j - 1]) ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+  // The shortest stretch that holds the best match: from its last matched word back.
+  let j = m;
+  while (j > 0 && dp[n][j - 1] === dp[n][m]) j--;
+  const pairs: [number, number][] = [];
+  let i = n;
+  let k = j;
+  while (i > 0 && k > 0) {
+    if (close(unit[i - 1], w[k - 1]) && dp[i][k] === dp[i - 1][k - 1] + 1) {
+      pairs.unshift([i - 1, from + k - 1]);
+      i--;
+      k--;
+    } else if (dp[i - 1][k] >= dp[i][k - 1]) i--;
+    else k--;
+  }
+  if (!pairs.length) return null;
+  const s = pairs[0][1];
+  const e = pairs[pairs.length - 1][1];
+  const extra = e - s + 1 - pairs.length;
+  // Words said inside it that aren't the script's (a false start, a slip) count against it.
+  return { unit: -1, s, e, pairs, score: pairs.length / n - (0.5 * extra) / n };
+}
+
+/**
+ * The take of each unit to keep: the best match of every unit, in order, preferring a later take when two are as good
+ * (I say a line again because the first wasn't right). Units never found are left out.
+ */
+export function chooseTakes(units: string[][], heard: string[]): (Take | null)[] {
+  const cands: Take[][] = units.map((u, ui) => {
+    if (!u.length) return [];
+    const starts = new Set<number>();
+    heard.forEach((h, i) => {
+      for (let k = 0; k < Math.min(3, u.length); k++) if (close(u[k], h)) starts.add(i);
+    });
+    const found: Take[] = [];
+    for (const i of starts) {
+      const t = matchAt(u, heard, i);
+      if (t && t.score >= 0.5 && !found.some((f) => f.s === t.s && f.e === t.e)) found.push({ ...t, unit: ui });
+    }
+    return found;
+  });
+  // Best total, units in order and takes in order, a tiny bonus for being later.
+  type Best = { total: number; take: Take; prev: Best | null };
+  const best: Best[][] = cands.map(() => []);
+  let top: Best | null = null;
+  for (let u = 0; u < units.length; u++) {
+    for (const take of cands[u]) {
+      let prev: Best | null = null;
+      for (let v = 0; v < u; v++) for (const b of best[v]) if (b.take.e < take.s && (!prev || b.total > prev.total)) prev = b;
+      const node: Best = { total: (prev?.total ?? 0) + take.score + take.s * 1e-5, take, prev };
+      best[u].push(node);
+      if (!top || node.total > top.total) top = node;
+    }
+  }
+  const out: (Take | null)[] = units.map(() => null);
+  for (let b = top; b; b = b.prev) out[b.take.unit] = b.take;
+  return out;
+}
+
+/** My newest voice recording on the card, transcribed (not one this made). */
+export function voiceOf(pieceId: string) {
+  return db
+    .select()
+    .from(schema.media)
+    .where(and(eq(schema.media.pieceId, pieceId), eq(schema.media.kind, 'audio'), isNull(schema.media.assetType), inArray(schema.media.source, ['capture', 'share', 'upload'])))
+    .orderBy(desc(schema.media.createdAt))
+    .all()
+    .find((m) => !m.notes.startsWith(CLEANED));
+}
+const CLEANED = 'Cleaned voice';
+
+/** "Scenery: night sky, desert, ocean" in the Notes: what plays behind, in turn. */
+export function sceneryWishes(notes: string) {
+  const m = /^\s*scenery\s*:\s*(.+)$/im.exec(notes);
+  return m ? m[1].split(/[,;·]/).map((s) => s.trim().toLowerCase()).filter(Boolean) : [];
+}
+
+export type MadeVideo = { editId: string; version: number; seconds: number; notes: string[]; renderQueued: boolean };
+
+/** The card's video, made from my voice recording and its script; queued to render unless `render` is false. */
+export async function makeFromVoice(pieceId: string, opts: { render?: boolean } = {}): Promise<MadeVideo> {
+  const piece = getPiece(pieceId);
+  const ws = getWorkspace(piece.workspaceId);
+  if (ws.kind !== 'islamic') throw badRequest('This makes videos for an Islamic page from a voice recording.');
+  const voice = voiceOf(pieceId);
+  if (!voice) throw badRequest('There is no voice recording on this card yet.');
+  const transcript = await readTranscript(voice.id);
+  if (!transcript) throw badRequest('The voice recording isn’t transcribed yet.');
+  const branch = piece.activeBranchId ? db.select().from(schema.branches).where(eq(schema.branches.id, piece.activeBranchId)).get() : undefined;
+  const draft = normalizeDraft(branch?.working);
+  const notes: string[] = [];
+  db.update(schema.pieces).set({ stage: 'making' }).where(eq(schema.pieces.id, pieceId)).run();
+  emit({ type: 'changed', entity: 'pieces', workspaceId: ws.id, id: pieceId });
+
+  // ---- the takes to keep ----
+  const heardWords = transcript.segments.flatMap((s) => s.words ?? []).filter((w) => norm(w.word));
+  const heard = heardWords.map((w) => norm(w.word));
+  const units = parseScript(draft.script);
+  const unitWords = units.map((u) => u.text.split(/\s+/).filter((w) => norm(w)));
+  let takes = units.length ? chooseTakes(unitWords.map((ws) => ws.map(norm)), heard) : [];
+  if (!takes.some(Boolean)) {
+    if (units.length) notes.push('The recording didn’t match the script, so all of it is kept');
+    // No script to go by: the whole recording, as one unit per Whisper segment.
+    takes = [];
+  }
+  const missing = units.filter((_, i) => takes.length && !takes[i]);
+  if (missing.length) notes.push(`Not found in the recording, so left out: ${missing.map((u) => `“${u.text.slice(0, 60)}”`).join(', ')}`);
+  const kept = takes.length
+    ? takes.flatMap((t, i) => (t ? [{ unit: units[i], words: unitWords[i], take: t }] : []))
+    : transcript.segments.map((s, i) => {
+        const ws = (s.words ?? []).filter((w) => norm(w.word));
+        const s0 = heardWords.indexOf(ws[0]);
+        return { unit: { text: s.text.trim(), line: i } as ScriptUnit, words: [] as string[], take: { unit: i, s: s0, e: s0 + ws.length - 1, score: 1, pairs: [] as [number, number][] } };
+      }).filter((k) => k.take.s >= 0 && k.take.e >= k.take.s);
+  if (!kept.length) throw badRequest('Nothing to keep in the recording.');
+  const dropped = heardWords.length - kept.reduce((n, k) => n + (k.take.e - k.take.s + 1), 0);
+  if (dropped > 0 && takes.length) notes.push(`${dropped} word${dropped === 1 ? '' : 's'} of retakes and slips cut`);
+
+  // ---- the stretches of the recording, with calm pauses ----
+  const pauseAfter = (k: number) => {
+    const a = kept[k].unit;
+    const b = kept[k + 1]?.unit;
+    if (!b) return 0.25;
+    if (a.quote || b.quote) return 0.75;
+    return a.line === b.line ? 0.4 : 0.6;
+  };
+  type Seg = { a: number; b: number; ks: number[] };
+  const segs: Seg[] = [];
+  kept.forEach((k, idx) => {
+    const first = heardWords[k.take.s];
+    const last = heardWords[k.take.e];
+    const before = k.take.s > 0 ? heardWords[k.take.s - 1].end : 0;
+    const after = k.take.e + 1 < heardWords.length ? heardWords[k.take.e + 1].start : last.end + 1;
+    const lead = Math.max(0.06, Math.min(idx === 0 ? 0.15 : pauseAfter(idx - 1) / 2, first.start - before));
+    const tail = Math.max(0.08, Math.min(pauseAfter(idx) / 2, after - last.end));
+    const a = Math.max(0, first.start - lead);
+    const b = last.end + tail;
+    const prev = segs[segs.length - 1];
+    // Said straight on from the one before (nothing cut between): one stretch.
+    if (prev && k.take.s === kept[idx - 1].take.e + 1 && a - prev.b < 0.05) {
+      prev.b = Math.max(prev.b, b);
+      prev.ks.push(idx);
+    } else segs.push({ a: r3(a), b: r3(b), ks: [idx] });
+  });
+
+  // ---- the cleaned voice ----
+  const quiet = await quietSoundOf(voice).catch(() => null);
+  const src = quiet?.file ?? mediaPath(voice);
+  await mkdir(config.tmpDir, { recursive: true });
+  const out = join(config.tmpDir, `${newId()}.m4a`);
+  const F = 0.012;
+  const graph = [
+    ...segs.map((s, i) => `[0:a:0]atrim=start=${s.a}:end=${s.b},asetpts=PTS-STARTPTS,afade=t=in:d=${F},afade=t=out:st=${r3(Math.max(0, s.b - s.a - F))}:d=${F}[s${i}]`),
+    `${segs.map((_, i) => `[s${i}]`).join('')}concat=n=${segs.length}:v=0:a=1,highpass=f=70,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=180:makeup=2[out]`,
+  ].join(';');
+  try {
+    await execFile(requireBinary('ffmpeg'), ['-hide_banner', '-nostdin', '-y', '-v', 'error', '-i', src, '-filter_complex', graph, '-map', '[out]', '-ac', '1', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { maxBuffer: 20 * 1024 * 1024 });
+  } catch (err) {
+    await rm(out, { force: true });
+    throw err;
+  }
+
+  // Each kept word on the cleaned voice's times, spelled as the script spells it.
+  const spelled = new Map<number, string>();
+  kept.forEach((k) => k.take.pairs.forEach(([ui, hi]) => spelled.set(hi, k.words[ui])));
+  let at = 0;
+  const unitTimes: { start: number; end: number }[] = kept.map(() => ({ start: Infinity, end: 0 }));
+  const segments: Transcript['segments'] = [];
+  for (const s of segs) {
+    for (const ki of s.ks) {
+      const k = kept[ki];
+      const words: TranscriptWord[] = [];
+      for (let hi = k.take.s; hi <= k.take.e; hi++) {
+        const w = heardWords[hi];
+        const start = r3(at + Math.max(0, w.start - s.a));
+        const end = r3(at + Math.min(s.b - s.a, w.end - s.a));
+        words.push({ word: ` ${spelled.get(hi) ?? w.word.trim()}`, start, end });
+      }
+      if (!words.length) continue;
+      unitTimes[ki] = { start: words[0].start, end: words[words.length - 1].end };
+      segments.push({ start: words[0].start, end: words[words.length - 1].end, text: words.map((w) => w.word).join('').trim(), words });
+    }
+    at = r3(at + (s.b - s.a));
+  }
+  const voiceSeconds = at;
+  const cleanTranscript: Transcript = { language: transcript.language || 'en', duration: voiceSeconds, text: segments.map((s) => s.text).join(' '), segments };
+  const clean = await adoptFile(ws.id, out, `Voice (cleaned) · ${voice.originalName.replace(/\.[^.]+$/, '')}.m4a`, 'audio/mp4', { pieceId, source: voice.source as 'capture' | 'share' | 'upload', transcript: cleanTranscript });
+  db.update(schema.media).set({ notes: `${CLEANED} from ${voice.id}` }).where(eq(schema.media.id, clean.id)).run();
+
+  // ---- the edit ----
+  const spec: EditSpec = startingSpec(pieceId, []);
+  const { width: W, height: H } = EDIT_FORMATS[spec.format];
+  const length = r3(voiceSeconds + 1.6);
+
+  // The ayat and hadith I quote, on their cards while I read them.
+  const overlays: EditOverlay[] = [];
+  const sources = [];
+  const quoted = kept.map((k, i) => ({ k, i })).filter(({ k }) => k.unit.quote);
+  for (let q = 0; q < quoted.length; q++) {
+    const { k, i } = quoted[q];
+    const checked = await checkQuote(k.unit.quote!, k.unit.text).catch((err) => ({ problem: err instanceof Error ? err.message : String(err) }) as Awaited<ReturnType<typeof checkQuote>>);
+    if (checked.problem) {
+      notes.push(`${k.unit.quote!.ref}: ${checked.problem}; its card is left out`);
+      continue;
+    }
+    sources.push(checked);
+    const preset = k.unit.quote!.kind;
+    const fill: SceneFill =
+      preset === 'ayah'
+        ? { text: checked.source, sub: checked.citation, items: [], arabic: checked.arabic }
+        : { text: k.unit.text, sub: checked.citation, items: [checked.citation.includes('Qudsi') ? 'Allah ﷻ says' : 'The Prophet ﷺ said'] };
+    const t = unitTimes[i];
+    const start = r3(Math.max(0, t.start - 0.35));
+    const next = quoted[q + 1] ? unitTimes[quoted[q + 1].i].start - 0.4 : length;
+    const end = r3(Math.min(next, length, Math.max(t.end + 1.1, start + sceneSeconds(preset, fill) * 0.65)));
+    const scene = libraryScene(preset, fill, { W, H, color: spec.captions.highlight }, end - start);
+    const { problems: _, ...sceneSpec } = scene;
+    overlays.push({ id: newEditId(), type: 'scene', start, end, hidesCaptions: true, ...sceneSpec });
+  }
+
+  // Scenery: a new clip every few seconds, cut where a sentence ends (never inside a card, where it's hidden anyway).
+  const cuts: number[] = [];
+  let last = 0;
+  kept.forEach((_, i) => {
+    const end = unitTimes[i].end + (unitTimes[i + 1] ? (unitTimes[i + 1].start - unitTimes[i].end) / 2 : 0);
+    const inCard = overlays.some((o) => end > o.start && end < o.end);
+    if (unitTimes[i + 1] && end - last >= 4 && !inCard) {
+      cuts.push(r3(end));
+      last = end;
+    }
+  });
+  // A short last shot joins the one before it.
+  if (cuts.length && length - cuts[cuts.length - 1] < 3) cuts.pop();
+  const bounds = [0, ...cuts, length];
+  const wishes = sceneryWishes(draft.notes);
+  const list = wishes.length ? wishes : DEFAULT_SCENERY;
+  const offset = wishes.length ? 0 : [...pieceId].reduce((h, c) => h + c.charCodeAt(0), 0) % list.length;
+  const shots = bounds.slice(1).map((b, i) => ({ start: bounds[i], len: r3(b - bounds[i]), wish: list[(i + offset) % list.length] }));
+  const { next, notes: sceneryNotes } = await pickScenery(ws.id, shots.map((s) => s.wish), pieceId);
+  notes.push(...sceneryNotes);
+  const MOVES: EditClip['motion'][] = ['push-in', 'drift', 'pull-out', 'drift'];
+  const clips: EditClip[] = [];
+  shots.forEach((shot, i) => {
+    // A clip long enough starts somewhere in its middle; one too short is followed by another, never itself again.
+    let remaining = shot.len;
+    while (remaining > 0.05) {
+      const m = next(shot.wish, remaining);
+      const dur = (m.durationMs ?? 20000) / 1000;
+      const from = dur > remaining + 1 ? r3((((i * 7919 + clips.length * 31 + 13) % 100) / 100) * (dur - remaining - 0.5)) : 0;
+      const take = r3(Math.min(remaining, dur - from));
+      clips.push({ id: newEditId(), mediaId: m.id, in: from, out: r3(from + take), focusX: 0.5, focusY: 0.5, zoom: 1, fit: 'fill', volume: 0, transition: clips.length ? { type: 'fade', duration: 0.8, sound: false } : null, motion: MOVES[clips.length % MOVES.length], filter: null });
+      remaining = r3(remaining - take);
+    }
+  });
+
+  spec.clips = clips;
+  spec.overlays = overlays;
+  spec.captions = { ...spec.captions, enabled: true };
+  spec.audio = { ...spec.audio, voiceover: { mediaId: clean.id, volume: 1 }, voiceVolume: 1, enhanceVoice: false, normalize: true, sfx: [], autoSfx: false, denoise: false };
+  if (!ws.editTemplate) spec.captions = { ...spec.captions, preset: 'subtitle', color: '#F3EAD3', highlight: '#D4AF37', maxWords: 6, uppercase: false, position: 0.7, size: 1.3 };
+
+  const edit = findEditForPiece(pieceId) ?? createEdit(pieceId, 'claude');
+  const { version } = saveEditVersion(edit.id, { author: 'claude', message: `Made from the voice recording (${Math.round(voiceSeconds)} s, ${kept.length} lines${dropped > 0 && takes.length ? `, ${dropped} words of retakes cut` : ''})`, spec });
+
+  // The sources to check go in the Notes, once.
+  if (branch && sources.length) {
+    const next = withSources(draft.notes, sources);
+    if (next !== draft.notes) updateWorking(branch.id, { ...draft, notes: next }, 'claude');
+  }
+
+  let renderQueued = false;
+  if (opts.render !== false) {
+    try {
+      queueRender(edit.id, 'claude');
+      renderQueued = true;
+    } catch (err) {
+      notes.push(`Not rendered: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  emit({ type: 'changed', entity: 'pieces', workspaceId: ws.id, id: pieceId });
+  return { editId: edit.id, version: version.number, seconds: length, notes, renderQueued };
+}
+
+/**
+ * A voice recording just transcribed: on an Islamic page's card, its video is made (a job, so it waits behind
+ * Whisper and renders). Not for the cleaned voice this makes, which arrives transcribed.
+ */
+export function onVoiceTranscribed(m: MediaRow) {
+  if (m.kind !== 'audio' || !m.pieceId || m.assetType || !['capture', 'share', 'upload'].includes(m.source) || m.notes.startsWith(CLEANED)) return;
+  if (getWorkspace(m.workspaceId).kind !== 'islamic') return;
+  enqueue('islamic.make', { pieceId: m.pieceId }, { maxAttempts: 1 });
+}
+
+export async function makeVoiceJob({ pieceId }: { pieceId: string }) {
+  const made = await makeFromVoice(pieceId);
+  const piece = getPiece(pieceId);
+  emit({ type: 'job', jobType: 'islamic.make', status: 'done', workspaceId: piece.workspaceId, message: `Made “${piece.title}” from the voice${made.notes.length ? `: ${made.notes.join('; ')}` : ''}` });
+}
+
+export function onMakeVoiceFailed({ pieceId }: { pieceId: string }, message: string) {
+  const piece = db.select().from(schema.pieces).where(eq(schema.pieces.id, pieceId)).get();
+  if (!piece) return;
+  // Back where it waited, so it isn't left in Making.
+  db.update(schema.pieces).set({ stage: 'film' }).where(eq(schema.pieces.id, pieceId)).run();
+  emit({ type: 'changed', entity: 'pieces', workspaceId: piece.workspaceId, id: pieceId });
+  emit({ type: 'job', jobType: 'islamic.make', status: 'error', workspaceId: piece.workspaceId, message: `“${piece.title}” wasn’t made: ${message}` });
+}

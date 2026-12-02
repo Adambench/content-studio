@@ -195,7 +195,8 @@ export function normalizeModules(input: unknown): ModuleId[] {
 
 export type MediaKind = 'video' | 'image' | 'audio' | 'other';
 /** No music: a vocal-only nasheed is the only track an edit can have, and only the creator adds one. */
-export const ASSET_TYPES = ['logo', 'font', 'lut', 'nasheed', 'sfx', 'template', 'other'] as const;
+/** `scenery`: a calm clip with no people behind a voice (an Islamic page's library: my own, Pexels, or made here). */
+export const ASSET_TYPES = ['logo', 'font', 'lut', 'nasheed', 'sfx', 'template', 'scenery', 'other'] as const;
 export type AssetType = (typeof ASSET_TYPES)[number];
 export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   logo: 'Logos & images',
@@ -204,6 +205,7 @@ export const ASSET_TYPE_LABELS: Record<AssetType, string> = {
   nasheed: 'Nasheeds',
   sfx: 'Sound effects',
   template: 'Templates',
+  scenery: 'Scenery',
   other: 'Other',
 };
 

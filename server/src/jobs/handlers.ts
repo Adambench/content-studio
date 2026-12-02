@@ -30,6 +30,7 @@ import { onPitchFailed, pitchDirections } from '../studio/directions';
 import { applyEffect, onEffectFailed } from '../studio/effects';
 import { runTool } from '../compute/run';
 import { scoutJob } from '../toolbox/scout';
+import { makeVoiceJob, onMakeVoiceFailed, onVoiceTranscribed } from '../islamic/voice-video';
 
 function setMedia(id: string, values: Partial<typeof schema.media.$inferInsert>) {
   db.update(schema.media).set(values).where(eq(schema.media.id, id)).run();
@@ -86,8 +87,10 @@ async function transcribeMedia({ mediaId }: { mediaId: string }) {
   } finally {
     await rm(wav, { force: true });
   }
-  setMedia(mediaId, { transcriptStatus: 'done', transcriptText: transcript.text, transcriptLang: transcript.language });
+  const done = setMedia(mediaId, { transcriptStatus: 'done', transcriptText: transcript.text, transcriptLang: transcript.language });
   emit({ type: 'job', jobType: 'media.transcribe', status: 'done', workspaceId: row.workspaceId, message: `Transcribed ${row.originalName}` });
+  // An Islamic page's voice recording makes its video by itself (islamic/voice-video.ts, no model call).
+  onVoiceTranscribed(done);
 }
 
 onJobFailed('media.transcribe', ({ mediaId }: { mediaId: string }, message) => {
@@ -138,6 +141,9 @@ export function registerHandlers() {
   // Effects that cut the person out: the matte (a local model) then FFmpeg; one at a time, they fill the CPU.
   registerJob('media.effect', applyEffect, 1);
   onJobFailed('media.effect', onEffectFailed);
+  // Gentle Return: a video from my voice recording and its script (FFmpeg and the template; no model).
+  registerJob('islamic.make', makeVoiceJob, 1);
+  onJobFailed('islamic.make', onMakeVoiceFailed);
   // Creative directions for a video (one Opus call).
   registerJob('direction.pitch', pitchDirections, 1);
   onJobFailed('direction.pitch', onPitchFailed);

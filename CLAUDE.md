@@ -2,7 +2,8 @@
 
 Content Studio: single-user Electron desktop app that shows me my videos and takes my clicks; Claude (Claude Code in
 the terminal) does the editing, organising and scheduling. The phone (Android app, Capacitor) has every page the laptop
-has, laid out for it, and also sends footage and downloads videos. PLAN.md has the decisions (*Phase 14* is the current shape), measurements and open items. Read only the
+has, laid out for it, and also sends footage and downloads videos. PLAN.md has the decisions (*Phase 14* is the current shape; *Phase 15* is being built: editing moves to other apps,
+the app does everything around it), measurements and open items. Read only the
 section you need.
 
 ## Layout
@@ -15,7 +16,9 @@ section you need.
   Main areas: `claude/` (the agent that fixes an edit before its render, its tools, prompts, plugin), `services/board.ts`
   (the board), `services/script-help.ts` (Hooks, Directions), `studio/` (edits → HyperFrames, render), `publish/`
   (Instagram), `campaigns/`, `clipping/`, `knowledge/` (the playbook as editable rules, references), `toolbox/` (what's
-  installed and used, installing skills, the weekly scout), `jobs/` (queue), `db/phase14.ts` (the one-off move).
+  installed and used, installing skills, the weekly scout), `jobs/` (queue), `db/phase14.ts` (the one-off move),
+  `islamic/` (Gentle Return: the Qur'an copy `quran.ts`, the graded hadith copy `hadith.ts`, a script's quotes checked
+  `script.ts`, the video made from my voice `voice-video.ts`, the scenery library `scenery.ts`, lecture clips).
 - `web/` — React UI. Top bar: Home, then one tab per page; under a page its sections (`lib/nav.ts`: Videos ·
   Series · Calendar, or Campaigns · Clips · Calendar). Home and the sections are one board (`components/board/Board.tsx`,
   columns from stages in `shared/board.ts`); a card opens at `/c/:id` (`pages/CardPage.tsx`: at every stage the Script
@@ -48,14 +51,17 @@ section you need.
   chat, no other AI buttons, no stats screens; few words, quiet colours, one alarm colour (`destructive`) only on what
   needs me. Ask before adding a feature, a button or a screen.
 - **Claude never rewrites my scripts**: Hooks are other first lines to take or leave, Directions go under Notes, each on
-  my click. Gentle Return (the Islamic page) is the exception: Claude writes its scripts and plans their visuals in Notes
-  (`npm run series`), I record the voice (my face is never seen), and changes I make there are mine. A card's document is `script` (what I say) then `notes` (the effects I want); I can rename both headings
+  my click. Gentle Return (the Islamic page) is the exception: Claude writes its scripts (`npm run gr`), quoting every
+  ayah and hadith from the app's copies (never from memory; hadith only ṣaḥīḥ or ḥasan there; `gr add` refuses
+  anything else), I record the voice (my face is never seen), and changes I make there are mine. A card's document is `script` (what I say) then `notes` (the effects I want); I can rename both headings
   (`DraftContent.labels`).
 - **Claude's tools are scoped to one workspace** (`buildTools(workspaceId)`), every tool checks ownership. The in-app
   agent (`claude/agent.ts`) only fixes an edit that fails the check before its render; I talk to Claude in Claude Code.
   Claude edits drafts/edits freely (versions authored `claude`) and may render, but never schedules, publishes,
   approves, rejects or submits: those need the user's click. Never give Claude a publish tool. Footage landing on a
-  card doesn't start an edit: I tell Claude Code.
+  card doesn't start an edit: I tell Claude Code. The one exception: a voice recording on a Gentle Return card, once
+  transcribed, makes its video by itself (`islamic/voice-video.ts`: the script's last full take of each sentence, the
+  cleaned voice, captions spelled as the script, the ayah/hadith cards while I read them, scenery behind; no model).
 - **Every comment I leave on a video is a lesson** (`knowledge/lessons.ts`): fixing it also records the general rule
   (a Knowledge rule, source `comments`, or the lesson it repeats) via `resolve_note` or `npm run notes -- fix`.
   Lessons go into every prompt that picks, makes or judges a video (`lessonsText`), and the check before a render
@@ -125,6 +131,13 @@ section you need.
 - `npm run series` — every page's series with its episodes; `-- <seriesId>` with their scripts; `new <page> "<name>"
   ["<about>"]`, `about`, `episode <seriesId> "<title>" --script <file> --notes <file> [--film]` (Claude's, as a
   version), `write <pieceId> …`, `add <pieceId> <seriesId|none>`, `order <seriesId> <pieceId>…`.
+- `npm run gr` — Gentle Return on few tokens (`-- help`): the brief (Hijri dates ahead, series, what waits for my
+  voice, what's posted, lessons, how to write); `ayah <ref>` and `hadith <ref>` (the words to quote, exactly), `find
+  <words>` (ṣaḥīḥ/ḥasan hadith that say them); a week of scripts in one file, `check <file>` then `add <file>` (cards
+  in Ready to film, sources to tick in Notes; quote lines are `> [94:5-6] …` and `> [Bukhari 6416] …`, `Scenery:` in
+  Notes picks what plays behind, `Caption:`/`Hashtags:` the post text; Approve waits for each source ticked `- [x]`);
+  `make <card>` (the video from its voice now); `scenery [add <file|folder> "<tags>"]`;
+  `pexels <key>`. Write the week in one session: read the brief once, look sources up, write the file, add it.
 - `npm run db:generate -w server` after editing `server/src/db/schema.ts` (migrations run on startup). drizzle-kit
   drops `ON DELETE` from foreign keys it adds with `ALTER TABLE`: check the SQL.
 - `npm run android` — app UI build + `cap sync`. APKs: CI, or JDK 21 + SDK (`cd mobile/android && ./gradlew assembleDebug`)

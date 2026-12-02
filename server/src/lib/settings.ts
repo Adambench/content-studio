@@ -32,6 +32,8 @@ type SettingsShape = {
   phase14: number;
   /** The Toolbox's weekly scout: its last run. */
   toolScout: import('../../../shared/toolbox').ScoutRun;
+  /** A free Pexels API key, for Gentle Return's stock scenery (islamic/scenery.ts); `npm run gr -- pexels <key>`. */
+  pexelsKey: string;
 };
 
 export function getSetting<K extends keyof SettingsShape>(key: K): SettingsShape[K] | undefined {

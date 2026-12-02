@@ -17,6 +17,7 @@ import { getPiece, getWorkspace } from '../services/pieces';
 import { currentCarousel } from '../studio/carousel';
 import { findEditForPiece } from '../studio/edits';
 import { markReviewed } from '../studio/notes';
+import { uncheckedSources } from '../islamic/script';
 import { discardClip } from './make';
 import { updateMoment } from './moments';
 
@@ -167,6 +168,10 @@ export function approveClip(pieceId: string, opts: { tiktokPrivacy?: TikTokPriva
   if (!clip.render) throw badRequest(clip.rendering ? 'Wait for its render to finish.' : 'It has no video to post yet.');
   const failing = clip.rules.find((r) => r.status === 'fail');
   if (failing) throw badRequest(`Fix this first: ${failing.rule.text} (${failing.detail}).`);
+  // An Islamic page's ayat and hadith: each checked on quran.com or sunnah.com and ticked in Notes first.
+  const branch = piece.activeBranchId ? db.select({ working: schema.branches.working }).from(schema.branches).where(eq(schema.branches.id, piece.activeBranchId)).get() : undefined;
+  const unchecked = uncheckedSources(normalizeDraft(branch?.working).notes);
+  if (unchecked.length) throw badRequest(`Check ${unchecked.length === 1 ? 'its source' : 'its sources'} first, then tick ${unchecked.length === 1 ? 'it' : 'each'} in Notes (- [x]): ${unchecked.join(', ')}.`);
   const waiting = opts.anywhere ? unsentPosts(piece.id) : [];
   const ws = getWorkspace(piece.workspaceId);
   const ready = ws.stages.some((s) => s.id === 'ready') ? 'ready' : piece.stage;
