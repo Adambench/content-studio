@@ -51,9 +51,26 @@ function close(a: string, b: string) {
 
 type Take = { unit: number; s: number; e: number; score: number; pairs: [number, number][] };
 
+// The script writes ﷺ; I say it in full ("sallallahu alayhi wa sallam"), however Whisper spells that. Those words
+// belong to the line: they don't count against a take, and the captions show ﷺ for them.
+const BLESSING = '\uFDFA';
+const BLESSING_WORDS = 6;
+const SAID_BLESSING = /^(s[ao]l+[ae]|[ae]?lai?[hy]|alay|wa$|was[ae]l|sal+[ae]m|peace$|be$|upon$|him$)/;
+
+/** A line's words, and which of them (by place) a ﷺ follows. */
+function lineWords(text: string) {
+  const words: string[] = [];
+  const blessed = new Set<number>();
+  for (const token of text.split(/\s+/)) {
+    if (norm(token)) words.push(token);
+    if (token.includes(BLESSING) && words.length) blessed.add(words.length - 1);
+  }
+  return { words, blessed };
+}
+
 /** Where a unit (its words) was said, starting at recorded word `from`: the words matched, in order. */
-function matchAt(unit: string[], heard: string[], from: number): Take | null {
-  const end = Math.min(heard.length, from + Math.ceil(unit.length * 1.6) + 4);
+function matchAt(unit: string[], heard: string[], from: number, blessed: Set<number>): Take | null {
+  const end = Math.min(heard.length, from + Math.ceil(unit.length * 1.6) + 4 + blessed.size * BLESSING_WORDS);
   const w = heard.slice(from, end);
   const n = unit.length;
   const m = w.length;
@@ -75,8 +92,16 @@ function matchAt(unit: string[], heard: string[], from: number): Take | null {
   }
   if (!pairs.length) return null;
   const s = pairs[0][1];
-  const e = pairs[pairs.length - 1][1];
-  const extra = e - s + 1 - pairs.length;
+  let e = pairs[pairs.length - 1][1];
+  let extra = e - s + 1 - pairs.length;
+  pairs.forEach(([ui, hi], p) => {
+    const nextPair = pairs[p + 1];
+    if (nextPair && [...blessed].some((b) => b >= ui && b < nextPair[0])) extra -= Math.min(BLESSING_WORDS, nextPair[1] - hi - 1);
+  });
+  // A line that ends on ﷺ: the blessing said after its last word is kept with it.
+  if (blessed.has(unit.length - 1) && pairs[pairs.length - 1][0] === unit.length - 1) {
+    for (let n = 0; n < BLESSING_WORDS && e + 1 < heard.length && SAID_BLESSING.test(heard[e + 1]); n++) e++;
+  }
   // Words said inside it that aren't the script's (a false start, a slip) count against it.
   return { unit: -1, s, e, pairs, score: pairs.length / n - (0.5 * extra) / n };
 }
@@ -85,7 +110,7 @@ function matchAt(unit: string[], heard: string[], from: number): Take | null {
  * The take of each unit to keep: the best match of every unit, in order, preferring a later take when two are as good
  * (I say a line again because the first wasn't right). Units never found are left out.
  */
-export function chooseTakes(units: string[][], heard: string[]): (Take | null)[] {
+export function chooseTakes(units: string[][], heard: string[], blessed: Set<number>[] = []): (Take | null)[] {
   const cands: Take[][] = units.map((u, ui) => {
     if (!u.length) return [];
     const starts = new Set<number>();
@@ -94,7 +119,7 @@ export function chooseTakes(units: string[][], heard: string[]): (Take | null)[]
     });
     const found: Take[] = [];
     for (const i of starts) {
-      const t = matchAt(u, heard, i);
+      const t = matchAt(u, heard, i, blessed[ui] ?? new Set());
       if (t && t.score >= 0.5 && !found.some((f) => f.s === t.s && f.e === t.e)) found.push({ ...t, unit: ui });
     }
     return found;
@@ -156,8 +181,9 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   const heardWords = transcript.segments.flatMap((s) => s.words ?? []).filter((w) => norm(w.word));
   const heard = heardWords.map((w) => norm(w.word));
   const units = parseScript(draft.script);
-  const unitWords = units.map((u) => u.text.split(/\s+/).filter((w) => norm(w)));
-  let takes = units.length ? chooseTakes(unitWords.map((ws) => ws.map(norm)), heard) : [];
+  const lines = units.map((u) => lineWords(u.text));
+  const unitWords = lines.map((l) => l.words);
+  let takes = units.length ? chooseTakes(unitWords.map((ws) => ws.map(norm)), heard, lines.map((l) => l.blessed)) : [];
   if (!takes.some(Boolean)) {
     if (units.length) notes.push('The recording didn’t match the script, so all of it is kept');
     // No script to go by: the whole recording, as one unit per Whisper segment.
@@ -166,11 +192,11 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   const missing = units.filter((_, i) => takes.length && !takes[i]);
   if (missing.length) notes.push(`Not found in the recording, so left out: ${missing.map((u) => `“${u.text.slice(0, 60)}”`).join(', ')}`);
   const kept = takes.length
-    ? takes.flatMap((t, i) => (t ? [{ unit: units[i], words: unitWords[i], take: t }] : []))
+    ? takes.flatMap((t, i) => (t ? [{ unit: units[i], words: unitWords[i], blessed: lines[i].blessed, take: t }] : []))
     : transcript.segments.map((s, i) => {
         const ws = (s.words ?? []).filter((w) => norm(w.word));
         const s0 = heardWords.indexOf(ws[0]);
-        return { unit: { text: s.text.trim(), line: i } as ScriptUnit, words: [] as string[], take: { unit: i, s: s0, e: s0 + ws.length - 1, score: 1, pairs: [] as [number, number][] } };
+        return { unit: { text: s.text.trim(), line: i } as ScriptUnit, words: [] as string[], blessed: new Set<number>(), take: { unit: i, s: s0, e: s0 + ws.length - 1, score: 1, pairs: [] as [number, number][] } };
       }).filter((k) => k.take.s >= 0 && k.take.e >= k.take.s);
   if (!kept.length) throw badRequest('Nothing to keep in the recording.');
   const dropped = heardWords.length - kept.reduce((n, k) => n + (k.take.e - k.take.s + 1), 0);
@@ -221,8 +247,26 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   }
 
   // Each kept word on the cleaned voice's times, spelled as the script spells it.
+  // A word Whisper misheard between two it got right ("Ollie" for "Ali") takes the script's spelling too, when the
+  // counts agree. A blessing said in full becomes one ﷺ (its other words are empty, and join it below).
   const spelled = new Map<number, string>();
-  kept.forEach((k) => k.take.pairs.forEach(([ui, hi]) => spelled.set(hi, k.words[ui])));
+  kept.forEach((k) => {
+    const { pairs, s, e } = k.take;
+    if (!pairs.length) return;
+    const ends: [number, number][] = [[-1, s - 1], ...pairs, [k.words.length, e + 1]];
+    ends.slice(1).forEach(([ui, hi], p) => {
+      const [prevUi, prevHi] = ends[p];
+      if (ui < k.words.length) spelled.set(hi, k.words[ui]);
+      const said = hi - prevHi - 1;
+      const written = ui - prevUi - 1;
+      if (k.blessed.has(prevUi) && said > written) {
+        const first = prevHi + 1;
+        const count = said - written;
+        for (let n = 0; n < count; n++) spelled.set(first + n, n ? '' : BLESSING);
+        for (let n = 0; n < written; n++) spelled.set(first + count + n, k.words[prevUi + 1 + n]);
+      } else if (said === written) for (let n = 0; n < said; n++) spelled.set(prevHi + 1 + n, k.words[prevUi + 1 + n]);
+    });
+  });
   let at = 0;
   const unitTimes: { start: number; end: number }[] = kept.map(() => ({ start: Infinity, end: 0 }));
   const segments: Transcript['segments'] = [];
@@ -234,7 +278,9 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
         const w = heardWords[hi];
         const start = r3(at + Math.max(0, w.start - s.a));
         const end = r3(at + Math.min(s.b - s.a, w.end - s.a));
-        words.push({ word: ` ${spelled.get(hi) ?? w.word.trim()}`, start, end });
+        const text = spelled.get(hi) ?? w.word.trim();
+        if (text) words.push({ word: ` ${text}`, start, end });
+        else if (words.length) words[words.length - 1].end = end;
       }
       if (!words.length) continue;
       unitTimes[ki] = { start: words[0].start, end: words[words.length - 1].end };

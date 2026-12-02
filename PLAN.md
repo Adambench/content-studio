@@ -1122,11 +1122,14 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
   move. It is then written out as a Kdenlive project (below).
 - **Kdenlive is the default** (2026-12-02, my call; it costs the same tokens as rendering in the app: none).
   `islamic/kdenlive.ts` writes `~/Videos/Content Studio/<card>/<card>.kdenlive`: my voice, the backgrounds and the
-  ayah/hadith cards (pictures) on their own tracks, the captions as a subtitle track. The card waits in Editing with
+  ayah/hadith cards (see-through videos) on their own tracks, the captions as a subtitle track. The card waits in Editing with
   *Open in Kdenlive* (laptop only). A video exported into that folder comes back as the card's render (sound
   levelled) and the card goes to Review, so the source ticks still hold Approve. A new recording makes a new numbered
-  project; none is written over. The project has no crossfades, camera moves or card animations (the app's render,
-  `gr make <card> --render`, has them). Tried on a copy of the data: project made, exported with Kdenlive's own
+  project; none is written over. The project moves like the app's render (2026-12-02): the
+  cards come as videos with their own animation (words inside one can't be edited in Kdenlive: change the script and
+  make again), the crossfades are Kdenlive's mixes, the camera moves its Transform effect, the captions light up word
+  by word. Making one takes about 3 minutes, nearly all of it drawing the cards. A spoken ﷺ ("sallallahu alayhi wa
+  sallam") counts as the line it's in and shows as ﷺ. Tried on a copy of the data: project made, exported with Kdenlive's own
   engine, video back on the card in Review. Not tried: exporting from Kdenlive's window by hand.
 - **Scenery** (`islamic/scenery.ts`, asset type `scenery`): my own clips (`gr scenery add`), then Pexels when a key is
   set (`gr pexels <key>`): portrait, at least 6 s, sound removed, never one whose page name suggests a person, and with

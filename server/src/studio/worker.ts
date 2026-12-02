@@ -3,8 +3,8 @@
 import { createRenderJob, executeRenderJob } from '@hyperframes/producer';
 import { RENDER_JOB } from '../../../shared/compute';
 
-/** `fps` defaults to the edit's 30; previews of a scene use fewer. */
-export type WorkerRequest = { projectDir: string; output: string; fps?: number };
+/** `fps` defaults to the edit's 30; previews of a scene use fewer. `format: 'mov'` keeps what's see-through see-through. */
+export type WorkerRequest = { projectDir: string; output: string; fps?: number; format?: 'mov' };
 export type WorkerMessage =
   | { type: 'progress'; progress: number; stage: string }
   | { type: 'done'; warnings: string[] }
@@ -17,7 +17,7 @@ process.on('disconnect', () => abort.abort());
 const send = (m: WorkerMessage) => process.send?.(m);
 
 try {
-  const job = createRenderJob({ ...RENDER_JOB, fps: request.fps ?? 30 });
+  const job = createRenderJob({ ...RENDER_JOB, format: request.format ?? RENDER_JOB.format, fps: request.fps ?? 30 });
   let last = 0;
   await executeRenderJob(
     job,

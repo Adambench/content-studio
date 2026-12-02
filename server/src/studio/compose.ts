@@ -56,6 +56,8 @@ export type ComposeInput = {
   /** One of the bundled caption fonts. */
   fontUrl: (file: string) => string;
   scripts: string[];
+  /** At least this long, for a composition with no clips (a card drawn on its own). */
+  length?: number;
   preview: boolean;
   /** The page's own mascot, for scene mascots that don't name one. */
   mascot?: MascotId | null;
@@ -158,7 +160,7 @@ export function captionsClearOfFaces(spec: EditSpec, faces: FaceShots | undefine
 export function composeEdit(input: ComposeInput) {
   const { spec, media } = input;
   const { width: W, height: H } = EDIT_FORMATS[spec.format];
-  const duration = Math.max(editDuration(spec), input.preview ? 1 : 0.1);
+  const duration = Math.max(editDuration(spec), input.length ?? 0, input.preview ? 1 : 0.1);
   const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const app = input.forApp ? { media: ' crossorigin="anonymous"', video: ` crossorigin="anonymous" poster="${BLANK_GIF}"` } : { media: '', video: '' };
   const starts = clipStarts(spec);

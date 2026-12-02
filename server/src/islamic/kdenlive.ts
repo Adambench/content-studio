@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { extname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { eq } from 'drizzle-orm';
-import { EDIT_FORMATS, LOUDNESS_TARGET, emptyEdit, normalizeEdit, type EditSpec } from '../../../shared/edit';
+import { EDIT_FORMATS, LOUDNESS_TARGET, emptyEdit, normalizeEdit, type EditClip, type EditSpec } from '../../../shared/edit';
 import { config } from '../config';
 import { db, newId, now, schema } from '../db';
 import { findBinary } from '../lib/bin';
@@ -19,17 +19,21 @@ import { getMedia, mediaPath, readTranscript } from '../services/media';
 import { getPiece, getWorkspace } from '../services/pieces';
 import { ensureRenderer } from '../studio/browser';
 import { BUNDLED_FONTS, composeEdit } from '../studio/compose';
-import { GSAP_FILES, gsapFilePath } from '../studio/render';
+import { motionState } from '../studio/motion';
+import { GSAP_FILES, gsapFilePath, runWorker } from '../studio/render';
 
 // Gentle Return's videos open in Kdenlive: what the app prepared from my voice (the cleaned voice, the captions, the
 // ayah and hadith cards, the scenery) is written out as a project in ~/Videos/Content Studio/<card>/, each part on its
-// own track. I change what I like and render there; a video that appears in that folder comes back to the card as its
+// own track. The cards are see-through videos that move; the fades between backgrounds and the slow camera moves are
+// Kdenlive's own (a mix, a Transform effect), so they can be changed there. I change what I like and render there; a video that appears in that folder comes back to the card as its
 // render, in Review. A project I may have worked on is never written over: a new recording makes a new, numbered one.
 
 const FPS = 30;
 const APP = 'org.kde.kdenlive';
 const META = '.studio.json';
 const VIDEO = /\.(mp4|mov|mkv|webm)$/i;
+/** Half a fade between two backgrounds, in frames (0.8 s in all). */
+const HALF_FADE = 12;
 const run = promisify(execFile);
 
 type Meta = {
@@ -89,19 +93,14 @@ export function openProject(pieceId: string) {
   child.unref();
 }
 
-/** The edit's scene cards as see-through pictures, drawn as the app's render would draw them. */
+/** The edit's scene cards as see-through videos, moving as they do in the app's render. */
 async function drawCards(spec: EditSpec, workspaceId: string, into: string, media: string) {
   const scenes = spec.overlays.filter((o) => o.type === 'scene');
   if (!scenes.length) return [];
-  const { default: puppeteer } = await import('puppeteer-core');
   await mkdir(config.tmpDir, { recursive: true });
   const work = await mkdtemp(join(config.tmpDir, 'kdenlive-'));
-  const { width: W, height: H } = EDIT_FORMATS[spec.format];
-  const browser = await puppeteer.launch({ executablePath: await ensureRenderer(), headless: 'shell', args: ['--allow-file-access-from-files'] });
+  const chrome = await ensureRenderer();
   try {
-    await mkdir(join(work, 'fonts'), { recursive: true });
-    for (const f of BUNDLED_FONTS.flatMap((f) => f.files)) await copyFile(join(config.assetsDir, 'fonts', f), join(work, 'fonts', f));
-    for (const f of GSAP_FILES) await copyFile(gsapFilePath(f), join(work, f));
     const cards: { file: string; start: number; end: number }[] = [];
     const count: Record<string, number> = {};
     for (const [i, o] of scenes.entries()) {
@@ -117,24 +116,25 @@ async function drawCards(spec: EditSpec, workspaceId: string, into: string, medi
         fontUrl: (f) => `fonts/${f}`,
         scripts: GSAP_FILES,
         preview: false,
+        length: len,
       });
-      await writeFile(join(work, `card${i}.html`), html.replace(/<audio [^>]*><\/audio>/g, ''));
-      const page = await browser.newPage();
-      await page.setViewport({ width: W, height: H });
-      await page.goto(`file://${join(work, `card${i}.html`)}`, { waitUntil: 'networkidle0' });
-      await page.addStyleTag({ content: 'html,body,#root,[data-composition-id]{background:transparent !important}' });
-      // Held near its end, when everything on it has arrived.
-      await page.evaluate(`document.fonts.ready.then(() => { for (const t of Object.values(window.__timelines || {})) t.seek(${len * 0.8}, false); })`);
+      const dir = join(work, `card${i}`);
+      await mkdir(join(dir, 'fonts'), { recursive: true });
+      for (const f of BUNDLED_FONTS.flatMap((f) => f.files)) await copyFile(join(config.assetsDir, 'fonts', f), join(dir, 'fonts', f));
+      for (const f of GSAP_FILES) await copyFile(gsapFilePath(f), join(dir, f));
+      const clear = '<style>html,body,#root,[data-composition-id]{background:transparent !important}</style>';
+      await writeFile(join(dir, 'index.html'), html.replace(/<audio [^>]*><\/audio>/g, '').replace('</head>', `${clear}</head>`));
       const kind = ('preset' in o && typeof o.preset === 'string' && o.preset) || 'scene';
       count[kind] = (count[kind] ?? 0) + 1;
-      const name = `${kind} card${count[kind] > 1 ? ` ${count[kind]}` : ''}.png`;
-      await page.screenshot({ path: join(into, media, name) as `${string}.png`, omitBackground: true });
+      const name = `${kind} card${count[kind] > 1 ? ` ${count[kind]}` : ''}.mov`;
+      const drawn = join(dir, 'drawn.mov');
+      await runWorker({ projectDir: dir, output: drawn, format: 'mov' }, chrome, () => {}, () => {}, new AbortController().signal);
+      // The same picture, see-through parts and all, in about a tenth of the space (lossless QuickTime Animation).
+      await run(findBinary('ffmpeg') ?? 'ffmpeg', ['-hide_banner', '-nostdin', '-y', '-v', 'error', '-i', drawn, '-an', '-c:v', 'qtrle', '-pix_fmt', 'argb', join(into, media, name)]);
       cards.push({ file: `${media}/${name}`, start: o.start, end: o.end });
-      await page.close();
     }
     return cards;
   } finally {
-    await browser.close();
     await rm(work, { recursive: true, force: true });
   }
 }
@@ -143,24 +143,35 @@ const assTime = (t: number) => new Date(Math.round(t * 1000)).toISOString().slic
 /** "#RRGGBB" as an ASS colour. */
 const assColour = (hex: string) => `&H00${hex.slice(5, 7)}${hex.slice(3, 5)}${hex.slice(1, 3)}`.toUpperCase();
 
-/** The captions as a styled subtitle file, a few words a line; none while a card shows the words itself. */
+/** The captions as a styled subtitle file, a few words a line, each word lighting up as it's said; none while a card shows the words itself. */
 async function captionsFile(spec: EditSpec, hidden: { start: number; end: number }[]) {
   const voice = spec.audio.voiceover;
   const transcript = voice ? await readTranscript(voice.mediaId) : null;
   const { width: W, height: H } = EDIT_FORMATS[spec.format];
   const lines: { start: number; end: number; text: string }[] = [];
+  const centi = (t: number) => Math.round(t * 100);
   for (const segment of transcript?.segments ?? []) {
     let line: { start: number; end: number; word: string }[] = [];
     const words = segment.words ?? [];
     words.forEach((w, i) => {
       line.push(w);
       if (line.length >= (spec.captions.maxWords || 6) || i === words.length - 1 || /[.?!:,]$/.test(w.word)) {
-        lines.push({ start: line[0].start, end: line[line.length - 1].end, text: line.map((x) => x.word.trim()).join(' ').replace(/ -/g, '-').replace(/[{}\n]/g, ' ') });
+        // \k<centiseconds> before a word: how long until the next one lights.
+        const lit = line.map((x, j) => `{\\k${Math.max(0, centi(line[j + 1]?.start ?? x.end) - centi(x.start))}}${x.word.trim().replace(/[{}\n\\]/g, ' ')}`);
+        lines.push({ start: line[0].start, end: line[line.length - 1].end, text: lit.join(' ').replace(/ (\{\\k\d+\})-/g, '$1-') });
         line = [];
       }
     });
   }
-  const shown = lines.filter((l) => !hidden.some((c) => (l.start + l.end) / 2 > c.start && (l.start + l.end) / 2 < c.end));
+  const shown = lines.flatMap((l) => {
+    const middle = (l.start + l.end) / 2;
+    if (hidden.some((c) => middle > c.start && middle < c.end)) return [];
+    // A line that starts while a card is still leaving waits for it, its first word lighting that much sooner.
+    const card = hidden.find((c) => l.start >= c.start && l.start < c.end);
+    if (!card) return [l];
+    const late = centi(card.end) - centi(l.start);
+    return [{ ...l, start: card.end, text: l.text.replace(/\\k(\d+)/, (_, n) => `\\k${Math.max(0, Number(n) - late)}`) }];
+  });
   return `[Script Info]
 ScriptType: v4.00+
 PlayResX: ${W}
@@ -170,7 +181,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Inter,${Math.round(56 * spec.captions.size)},${assColour(spec.captions.color)},&H000000FF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,2,90,90,${Math.round(H * (1 - spec.captions.position))},1
+Style: Default,Inter,${Math.round(56 * spec.captions.size)},${assColour(spec.captions.highlight)},${assColour(spec.captions.color)},&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,3,2,2,90,90,${Math.round(H * (1 - spec.captions.position))},1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -179,7 +190,7 @@ ${shown.map((l) => `Dialogue: 0,${assTime(l.start)},${assTime(l.end)},Default,,0
 }
 
 type Bin = { id: number; pid: string; file: string; len: number; service: string; type: number; extra?: Record<string, string | number> };
-type Item = { bin: Bin; at: number; in: number; len: number };
+type Item = { bin: Bin; at: number; in: number; len: number; motion?: EditClip['motion']; fade?: boolean };
 
 const x = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const fr = (t: number) => Math.round(t * FPS);
@@ -233,15 +244,24 @@ export async function exportProject(pieceId: string, edit: { editId: string; ver
     backgrounds.set(clip.mediaId, add(file, 'avformat-novalidate', 3, Math.floor((await seconds(join(folder, file))) * FPS), { audio_index: -1, mute_on_pause: 1 }));
   }
   let clock = 0;
-  const sceneItems: Item[] = spec.clips.map((c) => {
+  const shots = spec.clips.map((c) => {
     const bin = backgrounds.get(c.mediaId)!;
     const at = fr(clock);
     clock += c.out - c.in;
-    return { bin, at, in: fr(c.in), len: Math.min(fr(clock) - at, bin.len - fr(c.in)) };
+    return { bin, at, in: fr(c.in), len: Math.min(fr(clock) - at, bin.len - fr(c.in)), motion: c.motion, wanted: c.transition?.type === 'fade' };
+  });
+  // A fade needs both shots to run half of it past the cut: only where their files are long enough.
+  const roomy = (s: (typeof shots)[number]) => s.len > 4 * HALF_FADE && s.bin.len >= s.len + 2 * HALF_FADE;
+  const fades = shots.map((s, i) => i > 0 && s.wanted && roomy(s) && roomy(shots[i - 1]) && shots[i - 1].at + shots[i - 1].len === s.at);
+  const sceneItems: Item[] = shots.map((s, i) => {
+    const lead = fades[i] ? HALF_FADE : 0;
+    const len = lead + s.len + (fades[i + 1] ? HALF_FADE : 0);
+    return { bin: s.bin, at: s.at - lead, in: Math.max(0, Math.min(s.in - lead, s.bin.len - len)), len, motion: s.motion, fade: fades[i] };
   });
   const total = Math.max(fr(clock), voiceBin.len);
   const cards = await drawCards(spec, piece.workspaceId, folder, media);
-  const cardItems: Item[] = cards.map((c) => ({ bin: add(c.file, 'qimage', 5, total, { ttl: 25, aspect_ratio: 1 }), at: fr(c.start), in: 0, len: fr(c.end) - fr(c.start) }));
+  const lengths = await Promise.all(cards.map(async (c) => Math.floor((await seconds(join(folder, c.file))) * FPS)));
+  const cardItems: Item[] = cards.map((c, i) => ({ bin: add(c.file, 'avformat-novalidate', 2, lengths[i], { audio_index: -1, mute_on_pause: 1 }), at: fr(c.start), in: 0, len: Math.min(fr(c.end) - fr(c.start), lengths[i]) }));
   const voiceItems: Item[] = [{ bin: voiceBin, at: 0, in: 0, len: voiceBin.len }];
   await writeFile(`${project}.ass`, await captionsFile(spec, spec.overlays.filter((o) => o.type === 'scene')));
 
@@ -251,24 +271,55 @@ export async function exportProject(pieceId: string, edit: { editId: string; ver
 ${prop({ length: b.len, eof: 'pause', resource: b.file, mlt_service: b.service, 'kdenlive:id': b.id, 'kdenlive:clip_type': b.type, 'kdenlive:folderid': -1, 'kdenlive:clipname': b.file.split('/').pop()!.replace(/\.\w+$/, ''), ...b.extra })}
 </producer>`)
     .join('\n');
+  // Kdenlive's Transform effect, from where the move starts to where it ends.
+  const move = (it: Item) => {
+    if (!it.motion || it.motion === 'none') return '';
+    const rect = (end: 0 | 1) => {
+      const m = motionState(it.motion!, end, W, H);
+      return `${Math.round((W - W * m.scale) / 2 + m.x)} ${Math.round((H - H * m.scale) / 2 + m.y)} ${Math.round(W * m.scale)} ${Math.round(H * m.scale)} 1`;
+    };
+    const both = (from: string, to: string) => `0=${from};${it.len - 1}=${to}`;
+    return `
+    <filter id="move${it.at}" in="${it.in}" out="${it.in + it.len - 1}">
+${prop({ mlt_service: 'qtblend', kdenlive_id: 'qtblend', rect: both(rect(0), rect(1)), rotation: both('0', '0'), rotate_anchor: both('50% 50%', '50% 50%'), compositing: 0, distort: 0 })}
+    </filter>`;
+  };
   const playlist = (id: string, items: Item[], audio: boolean) => {
     let at = 0;
     const body = items.map((it) => {
       const gap = it.at - at;
       at = it.at + it.len;
       return `${gap > 0 ? `  <blank length="${gap}"/>\n` : ''}  <entry producer="${it.bin.pid}" in="${it.in}" out="${it.in + it.len - 1}">
-    <property name="kdenlive:id">${it.bin.id}</property>
+    <property name="kdenlive:id">${it.bin.id}</property>${move(it)}
   </entry>`;
     });
     return `<playlist id="${id}">\n${audio ? '  <property name="kdenlive:audio_track">1</property>\n' : ''}${body.join('\n')}\n</playlist>`;
   };
-  const track = (t: number, label: string, items: Item[], audio: boolean) => `${playlist(`playlist${t * 2}`, items, audio)}
-${playlist(`playlist${t * 2 + 1}`, [], audio)}
+  // A track has two playlists. Shots that fade into each other take turns on them, and Kdenlive's "mix" joins them.
+  const track = (t: number, label: string, items: Item[], audio: boolean) => {
+    const sides: Item[][] = [[], []];
+    const mixes: string[] = [];
+    let side = 0;
+    items.forEach((it, i) => {
+      if (it.fade) {
+        const from = side;
+        side = 1 - side;
+        const prev = items[i - 1];
+        mixes.push(`  <transition id="fade${t}-${i}" in="${it.at}" out="${prev.at + prev.len}">
+${prop({ a_track: 0, b_track: 1, mlt_service: 'luma', kdenlive_id: 'luma', 'kdenlive:mixcut': HALF_FADE, reverse: from, alpha_over: 1 })}
+  </transition>`);
+      }
+      sides[side].push(it);
+    });
+    return `${playlist(`playlist${t * 2}`, sides[0], audio)}
+${playlist(`playlist${t * 2 + 1}`, sides[1], audio)}
 <tractor id="tractor${t}" in="0" out="${total - 1}">
 ${prop({ 'kdenlive:track_name': label, 'kdenlive:trackheight': 50, 'kdenlive:timeline_active': 1, ...(audio && { 'kdenlive:audio_track': 1 }) })}
   <track hide="${audio ? 'video' : 'audio'}" producer="playlist${t * 2}"/>
   <track hide="${audio ? 'video' : 'audio'}" producer="playlist${t * 2 + 1}"/>
+${mixes.join('\n')}
 </tractor>`;
+  };
   const uuid = `{${randomUUID()}}`;
   const mix = (i: number, b: number, service: string, extra: Record<string, string | number>) => `  <transition id="transition${i}">
 ${prop({ a_track: 0, b_track: b, mlt_service: service, kdenlive_id: service, internal_added: 237, always_active: 1, ...extra })}

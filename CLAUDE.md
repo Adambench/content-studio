@@ -62,7 +62,8 @@ section you need.
   card doesn't start an edit: I tell Claude Code. The one exception: a voice recording on a Gentle Return card, once
   transcribed, makes its video by itself (`islamic/voice-video.ts`: the script's last full take of each sentence, the
   cleaned voice, captions spelled as the script, the ayah/hadith cards while I read them, scenery behind; no model)
-  as a Kdenlive project (`islamic/kdenlive.ts`, `~/Videos/Content Studio/<card>/`; never write over a project): I
+  as a Kdenlive project (`islamic/kdenlive.ts`, `~/Videos/Content Studio/<card>/`; never write over a project; the cards are
+  videos, crossfades and camera moves are Kdenlive's own mixes and Transform effect): I
   finish it there (*Open in Kdenlive* on the card, laptop), and a video exported into that folder becomes the card's
   render, in Review. Without Kdenlive the app renders it.
 - **Every comment I leave on a video is a lesson** (`knowledge/lessons.ts`): fixing it also records the general rule
