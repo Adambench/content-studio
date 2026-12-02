@@ -264,7 +264,7 @@ versionCode from the tag (`v1.2.3` → 10203).
 12. **Viral quality, knowledge base, toolbox** — built except step 3's recorded library (waits on my pick of a source): steps 0–7 done by 2026-10-30 (see *Phase 12*)
 13. **Frame-exact cuts** — built 2026-11-04 (see *Phase 13*); no outside editor
 14. **Declutter** — built 2026-11-05 (see *Phase 14*)
-15. **Around my editing apps** — proposed 2026-12-02, waiting for my answers (see *Phase 15*)
+15. **Around my editing apps** — planned 2026-12-02, not built yet (see *Phase 15*)
 
 ## Waiting on me
 
@@ -911,9 +911,10 @@ Build (after the mockup):
   out by itself (renders, comments, Claude's saves); dragged back out it's an ordinary card again. Newest first, with
   the day it went in
 
-## Phase 15 (proposed 2026-12-02): the app around my editing apps
+## Phase 15 (planned 2026-12-02): the app around my editing apps
 
-Not built yet. I read it, answer the questions at the end, and then Claude builds it in the order below.
+Not built yet. I answered Claude's questions on 2026-12-02 (in the table *Decided*). Claude builds it in the order at
+the end.
 
 ### Why
 
@@ -928,13 +929,16 @@ Qalam & Siwaak, my personal brand and Gentle Return. It must use few Claude toke
 |---|---|
 | Clipping pages | Blox Moments and Long Story Short are removed, with the Whop and Vyro campaigns and their signed-in windows. Their code goes; their data stays in the database. The clipping engine stays, because Gentle Return's lecture clips use it (`islamic/lectures.ts`) |
 | Tools | Free tools only |
-| Qalam & Siwaak | A new page in the app. It is a Canadian brand: a premium writing pen with a siwāk inside, launched by its founder ʿAbdullah; I work on its strategy, marketing and launch. The facts are in `~/personal-knowledge/qalam-and-siwaak.md` and in the Google Doc *Brand World and Strategy* |
+| Qalam & Siwaak | A new page in the app. It is a Canadian brand: a premium writing pen with a siwāk inside, launched by its founder ʿAbdullah; I work on its strategy, marketing and launch. The short facts are in `~/personal-knowledge/qalam-and-siwaak.md`. The full brand world is in many documents (see *Qalam & Siwaak* below) |
+| Qalam & Siwaak roles | I post on @qalamandsiwaak, and my approval is enough. ʿAbdullah has the pens and films them; his footage comes to me. Claude drafts the captions, carousel slides and Reel scripts in the brand's voice, and I approve them |
+| Posting | I post from Edits or with Instagram's own scheduler (free, no setup). The app does not post by itself, so Meta's developer app (Phase 0) is not needed |
+| Scenery | Free stock clips (Pexels, Pixabay) are fine for Gentle Return, after my own footage |
 
 ### Who does what
 
 | Who | What |
 |---|---|
-| The app | Keeps every idea and card. Does the mechanical work: transcripts, cuts, light, sound, source lookups, checks. Makes the videos that follow a fixed template by itself. Hands every other video to the editing app, takes the finished video back, checks it, and posts it or hands it to Instagram |
+| The app | Keeps every idea and card. Does the mechanical work: transcripts, cuts, light, sound, source lookups, checks. Makes the videos that follow a fixed template by itself. Hands every other video to the editing app, takes the finished video back, checks it, and hands it to me ready to post, with its caption |
 | Claude (Claude Code) | Once a week per page: ideas, Gentle Return and Qalam & Siwaak drafts, the best moments of new lectures. Hooks and Directions on my click, as now |
 | Me | I write my personal brand scripts, film, record my voice, polish in the editing app and approve |
 | The editing app | The creative polish: captions styling, graphics, timing by feel |
@@ -964,6 +968,9 @@ Qalam & Siwaak, my personal brand and Gentle Return. It must use few Claude toke
    that an editing app added), the loudness, the size and the length. It compares Whisper's words with the script, and
    it checks the caption against the page's rules. A problem shows as one red line on the card. Approve waits until
    the line is gone.
+4. **Posting.** Approve puts the card on its day in the Calendar. *Post it* puts the video in the phone's gallery (on
+   the laptop, in Downloads) and copies the caption, as it already does for carousels. I post it from Edits or
+   schedule it with Instagram's own scheduler. The phone app reminds me on the day. After posting, I tap *Posted*.
 
 ### Gentle Return: from the idea to the post, all in the app
 
@@ -998,23 +1005,39 @@ Qalam & Siwaak, my personal brand and Gentle Return. It must use few Claude toke
 
 ### Qalam & Siwaak
 
-What exists already: the strategy document, the Instagram content plan (posts P01 to P09) and the launch calendar.
 The pre-reveal runs until 26 December 2026, the reveal is 3 to 7 January 2027, and the Founding Edition opens on
 8 January 2027. Ramaḍān and Eid come after it.
 
-1. **The calendar as cards.** Each planned post is a card with its date, on the board and in the Calendar.
-2. **Drafts.** Claude drafts the posts in the brand's voice, in one session a week: captions, carousel slides and Reel
-   scripts. It reads the strategy document for this.
-3. **A brand check, with no Claude.** It runs on every caption and every slide's words. It flags the words to avoid
+The brand's world is spread over many documents. In my Google Drive: *Brand World and Strategy*, *Premium Brand
+Principles: Training Guide* and *Luxury Brand Video Library* (transcripts). In ʿAbdullah's shared folder
+*Instagram_Qalam and Siwaak*: the planned posts day by day (slides as pictures), the bio and captions, and the
+pre-reveal stories. On claude.ai: the Claude project *Qalam And Siwaak* (brand brief, knowledge base, strategy,
+training guide). More documents will come.
+
+1. **The brand brief and the idea bank, made once.** Reading all these documents every week would cost too many tokens.
+   So Claude reads them all once, in one Claude Code session, and writes two things into the app. The first is a short
+   brand brief: the Qalam & Siwaak page's Knowledge rules (the why, the voice, the look, the beliefs, the photo rules,
+   the claims to avoid, the customers and their doubts). The second is an idea bank: one Idea card for each thing in
+   the documents that can become a post. Examples are each belief, each moment the pen belongs to (nikah, Eid,
+   Ramaḍān, a gift for a teacher), each customer doubt and its answer, each product detail and each shot in the shot
+   list. When a document changes or a new one comes, I tell Claude Code, and it reads only that document and updates
+   the brief and the bank. The claude.ai project cannot be read from here: I download its files once into Drive.
+2. **The calendar as cards.** Each planned post is a card with its date, on the board and in the Calendar. ʿAbdullah's
+   planned posts (by day) become these cards, with his slides on them.
+3. **Drafts.** In one session a week, Claude drafts the week's posts in the brand's voice: captions, carousel slides
+   and Reel scripts. It reads only the brief, the idea bank and the calendar, not the full documents. I approve each
+   draft or comment on it.
+4. **A brand check, with no Claude.** It runs on every caption and every slide's words. It flags the words to avoid
    (luxury, first of its kind, deal, sale, hurry, last chance, insane, must-have), any health claim about the siwāk,
    more than five hashtags, "regularly $120", a Qur'ān verse without its named translation, and "Allah" or "the Prophet"
    written without the brand's care (Allāh, the Prophet ﷺ).
-4. **Shot lists.** Each Reel card gets a shot list built from the brand's photo rules: hands only, one soft light and a
-   white card, gloves and black clothes, an ivory or black background. The phone shows the list while I film.
-5. **Carousels.** Claude makes the slides with the app's carousel tool: 4:5, ivory and black in turn, one serif font and
+5. **Shot lists for ʿAbdullah.** Each Reel card gets a shot list built from the brand's photo rules: hands only, one soft
+   light and a white card, gloves and black clothes, an ivory or black background. *Send shot list* copies it as plain
+   text, so I can send it to ʿAbdullah in a message. When his footage arrives, I share it from my phone to the card.
+6. **Carousels.** Claude makes the slides with the app's carousel tool: 4:5, ivory and black in turn, one serif font and
    the calligraphic mark. The app checks each cover for the 3:4 crop of the profile grid.
-6. **Reels.** Real pens filmed with hands only, then edited in Edits or Kdenlive. Until real pens can be filmed, 3D
-   turntables of the pen made in Blender.
+7. **Reels.** ʿAbdullah's footage of the real pens (hands only), edited by me in Edits or Kdenlive. Until his footage
+   arrives, 3D turntables of the pen made in Blender.
 
 ### Personal brand
 
@@ -1052,17 +1075,20 @@ The pre-reveal runs until 26 December 2026, the reveal is 3 to 7 January 2027, a
 ### What leaves, what stays, what is new
 
 - **Leaves:** the clipping pages, the Whop and Vyro campaigns and their windows, Claude's per-episode designs, the AI
-  score before a render, and the in-app fix agent.
+  score before a render, the in-app fix agent, and the app's own posting to Instagram (accounts, sign-in, the posting
+  queue), because I post from Edits or Instagram. As in Phase 14, their code goes and their data stays.
 - **Stays:** the board, the card page, series, the calendar, carousels, comments and lessons, Knowledge, Toolbox, the
   phone app, the render engine (for the template and carousels), the clipping engine (for lectures) and the Qur'ān copy.
-- **New:** the Qalam & Siwaak page with its brand check; the hadith copy and the source boxes; the Gentle Return
+- **New:** the Qalam & Siwaak page with its brand brief, idea bank and brand check; *Post it* and the day's reminder
+  for videos; the hadith copy and the source boxes; the Gentle Return
   template and scenery library; *Record* with a teleprompter on the phone; voice notes as ideas; the rough cut from
   the script; *Open in editor* and the final version coming back; the final check; the weekly scan of lecture channels.
 
 ### Order of work
 
-1. Remove the clipping pages. Add the Qalam & Siwaak page with its launch calendar and brand check. This comes first,
-   because the pre-reveal is running now and the launch is on 8 January.
+1. Remove the clipping pages and the app's own posting. Add the Qalam & Siwaak page: its brand brief and idea bank
+   (one Claude session), its launch calendar, its brand check, and *Post it* for videos. This comes first, because the
+   pre-reveal is running now and the launch is on 8 January.
 2. The hadith copy and the source boxes, so Gentle Return is accurate.
 3. The Gentle Return template, the scenery library and *Record* on the phone, in time for the Ramaḍān scripts in
    January.
@@ -1071,12 +1097,8 @@ The pre-reveal runs until 26 December 2026, the reveal is 3 to 7 January 2027, a
 6. The weekly scan of lecture channels.
 7. Voice notes as ideas, and the weekly idea session.
 
-### Questions for me
+### Waiting on me
 
-1. Qalam & Siwaak: who posts on @qalamandsiwaak, and who approves a post: me, ʿAbdullah, or both?
-2. Qalam & Siwaak: do I have real pens to film, or does ʿAbdullah film them?
-3. Qalam & Siwaak: may Claude draft the captions, slides and Reel scripts for approval, in the brand's voice?
-4. Posting: should I set up Meta's developer app so the app posts by itself (Phase 0, not done yet)? Or should I post
-   from Edits or with Instagram's own scheduler, which is free and needs no setup?
-5. Gentle Return: are free stock clips (Pexels, Pixabay) fine for the scenery, even though other pages use the same
-   clips?
+- Download the files of the claude.ai project *Qalam And Siwaak* into my Google Drive, so Claude can read them for the
+  brand brief.
+- Install Edits on the phone and Kdenlive on the laptop, and try one video in each.
