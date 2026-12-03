@@ -63,7 +63,7 @@ const STAGE = {
     scripts: ['words.js', 'scenery.js'],
     under: '#000',
     body: (d: Data) =>
-      `${d.card ? '' : `<div id="cam"><video id="bed" src="bed.mp4" muted playsinline data-start="0" data-duration="${d.duration}" data-track-index="0"></video></div>`}<div id="text"></div>`,
+      `${d.card ? '' : `<div id="cam"><video id="bed" src="bed.mp4" muted playsinline data-start="0" data-duration="${d.duration}" data-track-index="0"></video></div><div id="leak"></div>`}<div id="text"></div>`,
   },
 } satisfies Record<Look, unknown>;
 
@@ -80,7 +80,7 @@ async function writeProject(look: Look, dir: string, data: Data) {
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${look}</title><style>${faces.map((f) => f.css).join('')}
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:1080px;height:1920px;overflow:hidden;background:${data.card ? 'transparent' : stage.under}}
-#main{position:absolute;inset:0;width:1080px;height:1920px;overflow:hidden}#shade,#cam,#stage,#text,#bed{position:absolute;inset:0}#bed{width:1080px;height:1920px;object-fit:cover}</style></head>
+#main{position:absolute;inset:0;width:1080px;height:1920px;overflow:hidden}#shade,#cam,#stage,#text,#bed,#leak{position:absolute;inset:0}#leak{mix-blend-mode:screen;opacity:0}#bed{width:1080px;height:1920px;object-fit:cover}</style></head>
 <body><div id="main" data-composition-id="main" data-start="0" data-duration="${data.duration}" data-width="1080" data-height="1920">${stage.body(data)}</div>
 <script src="gsap.min.js"></script><script>window.LOOK=${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${script.join('\n')}</script></body></html>`,
   );

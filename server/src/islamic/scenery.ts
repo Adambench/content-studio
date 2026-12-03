@@ -2,9 +2,10 @@
 // clip's name says what it shows ("night sky stars 2.mp4"), and that's how a script's `Scenery:` wishes find it. Each
 // was made ready when it was added (`cs gr scenery add`): upright, 30 fps, without its sound (no music can come in
 // with it), and dark enough to read white words on.
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, join } from 'node:path';
 import { probe } from '../engine/media.ts';
 import { requireBinary, run } from '../lib/proc.ts';
 import { HttpError } from '../lib/util.ts';
@@ -13,6 +14,8 @@ import { gentleReturn } from './week.ts';
 
 export type Clip = { file: string; name: string; tags: string[]; seconds: number };
 export type Shot = { clip: Clip; at: number; from: number; length: number };
+/** Half of the longest change from one place into the next, in frames (0.8 s in all). */
+export const HALF_FADE = 12;
 
 export const sceneryDir = () => join(pageDir(gentleReturn()), 'kit', 'scenery');
 const words = (s: string) => s.toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2);
@@ -78,6 +81,7 @@ export async function addScenery(src: string, tags: string): Promise<string> {
   } finally {
     await rm(part, { force: true });
   }
+  gradeLater(join(sceneryDir(), `${name}.mp4`));
   return name;
 }
 
@@ -109,6 +113,8 @@ export function planShots(clips: Clip[], lines: { words: [string, number, number
     if (cut - bounds.at(-1)! >= 4 && duration - cut >= 3) bounds.push(cut);
   });
   bounds.push(fr(duration));
+  // Each shot leaves footage to either side of itself, for the change into it and out of it.
+  const room = HALF_FADE / 30;
   const used = new Map<string, number>();
   let last = '';
   const pick = (want: string[], seconds: number) => {
@@ -129,23 +135,122 @@ export function planShots(clips: Clip[], lines: { words: [string, number, number
     // One too short is followed by another.
     while (end - at > 0.02) {
       const clip = pick(want, end - at);
-      let length = fr(Math.min(end - at, clip.seconds - 0.1));
+      let length = fr(Math.min(end - at, clip.seconds - 0.1 - 2 * room));
       // Nothing under a second and a half is left over.
       if (end - at - length > 0.02 && end - at - length < 1.5) length = fr(Math.max(1, length - 1.5));
-      const spare = clip.seconds - 0.1 - length;
-      shots.push({ clip, at, from: fr(spare > 0.5 ? spare * ((hash(seed + clip.name + i) % 100) / 100) : 0), length });
+      const spare = clip.seconds - 0.1 - 2 * room - length;
+      shots.push({ clip, at, from: fr(room + (spare > 0.5 ? spare * ((hash(seed + clip.name + i) % 100) / 100) : 0)), length });
       at = fr(at + length);
     }
   });
   return shots;
 }
 
-/** The shots one after the other, as one video without sound. */
+// ---- one look for every place ----
+// So one place follows another without a jump: its colour cast is brought part of the way to the same warm grey, the
+// blacks are lifted a little, shadows are cool and light is warm, and what's bright glows softly. The graded copy is
+// kept in kit/scenery/.graded/ and made again when the clip, or this grade (its number), changes.
+const GRADE = 1;
+const WARM_GREY = { u: 126.5, v: 129.5 };
+
+/** The colours of the grade as a 3D table (one quick filter, instead of several slow ones). */
+export function gradeCube(size = 33): string {
+  const curve: [number, number][] = [[0, 0.02], [0.25, 0.24], [0.75, 0.77], [1, 0.97]];
+  const bend = (v: number) => {
+    const x = Math.max(0, Math.min(1, v));
+    const i = Math.max(1, curve.findIndex(([at]) => at >= x));
+    const [a, b] = [curve[i - 1]!, curve[i]!];
+    return (a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1])).toFixed(5);
+  };
+  const rows = [`LUT_3D_SIZE ${size}`];
+  for (let b = 0; b < size; b++)
+    for (let g = 0; g < size; g++)
+      for (let r = 0; r < size; r++) {
+        const [x, y, z] = [r / (size - 1), g / (size - 1), b / (size - 1)];
+        const light = 0.2126 * x + 0.7152 * y + 0.0722 * z;
+        const dark = (1 - light) ** 2;
+        const bright = light ** 2;
+        rows.push(`${bend(x - 0.025 * dark + 0.035 * bright)} ${bend(y)} ${bend(z + 0.035 * dark - 0.045 * bright)}`);
+      }
+  return `${rows.join('\n')}\n`;
+}
+
+// Without these, FFmpeg's quick way into RGB and back can leave the picture's last columns black.
+const EXACT = 'scale=flags=accurate_rnd+full_chroma_int+bicubic';
+
+export async function gradeClip(file: string, signal?: AbortSignal): Promise<string> {
+  const dir = join(dirname(file), '.graded', `g${GRADE}`);
+  const out = join(dir, basename(file));
+  if (existsSync(out) && (await stat(out)).mtimeMs >= (await stat(file)).mtimeMs) return out;
+  await mkdir(dir, { recursive: true });
+  // Written aside and moved into place, so two clips being graded at once never read half a file.
+  const cube = join(dir, 'look.cube');
+  const mine = randomUUID();
+  await writeFile(`${cube}.${mine}`, gradeCube());
+  await rename(`${cube}.${mine}`, cube);
+  const ff = requireBinary('ffmpeg');
+  const { stdout } = await run(ff, ['-hide_banner', '-nostdin', '-v', 'error', '-i', file, '-vf', 'fps=1,signalstats,metadata=print:file=-', '-f', 'null', '-'], { signal });
+  const mean = (key: string) => {
+    const all = [...stdout.matchAll(new RegExp(`${key}=([\\d.]+)`, 'g'))].map((m) => Number(m[1]));
+    return all.reduce((a, b) => a + b, 0) / Math.max(1, all.length);
+  };
+  // Part of the way only: a sunset stays orange and the night blue.
+  const shift = (target: number, at: number) => Math.max(-9, Math.min(9, (target - (at || target)) * 0.35)).toFixed(2);
+  const graph = [
+    `[0:v:0]lutyuv=u='val+(${shift(WARM_GREY.u, mean('UAVG'))})':v='val+(${shift(WARM_GREY.v, mean('VAVG'))})',${EXACT},format=gbrp,lut3d=file='${cube}',${EXACT},format=yuv420p,split[sharp][b]`,
+    // The glow: what's bright, blurred small and wide, screened back over the picture's light only.
+    `[b]scale=270:480,lutyuv=y='clip((val-110)*1.5,0,255)',gblur=sigma=7,scale=1080:1920:flags=bilinear[glow]`,
+    `[sharp][glow]blend=c0_mode=screen:c0_opacity=0.3:c1_opacity=0:c2_opacity=0,format=yuv420p[out]`,
+  ].join(';');
+  const part = `${out}.${mine}.part`;
+  try {
+    await run(ff, ['-hide_banner', '-nostdin', '-y', '-v', 'error', '-i', file, '-filter_complex', graph, '-map', '[out]', '-an', '-map_metadata', '-1', '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-g', '30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-f', 'mp4', part], { signal });
+    await rename(part, out);
+  } finally {
+    await rm(part, { force: true });
+  }
+  return out;
+}
+
+// Grading takes a minute or two a clip, so it's done ahead, one clip at a time, and a video rarely waits for it.
+let ahead: Promise<unknown> = Promise.resolve();
+export function gradeLater(file: string) {
+  ahead = ahead.then(() => gradeClip(file)).catch((err: unknown) => console.error('[scenery]', err));
+}
+
+/** Every clip that has no graded copy yet (the server asks when it starts). */
+export async function gradeLibrary() {
+  const clips = await listScenery();
+  // A restart in the middle of grading leaves half a file behind; nothing is being graded yet.
+  const dir = join(sceneryDir(), '.graded', `g${GRADE}`);
+  for (const f of existsSync(dir) ? await readdir(dir) : []) if (!f.endsWith('.mp4') && f !== 'look.cube') await rm(join(dir, f), { force: true });
+  for (const c of clips) gradeLater(c.file);
+}
+
+/** The shots with each place's graded copy in its place. */
+export async function gradeShots(shots: Shot[], signal?: AbortSignal): Promise<Shot[]> {
+  const done = new Map<string, string>();
+  for (const s of shots) if (!done.has(s.clip.file)) done.set(s.clip.file, await gradeClip(s.clip.file, signal));
+  return shots.map((s) => ({ ...s, clip: { ...s.clip, file: done.get(s.clip.file)! } }));
+}
+
+// ---- soft changes ----
+/** How far each change reaches to either side of where it falls, in frames: less beside a very short shot. */
+export const fadesOf = (shots: { length: number }[]) =>
+  shots.slice(1).map((s, i) => Math.max(1, Math.min(HALF_FADE, Math.floor((Math.min(s.length, shots[i]!.length) * 30) / 3))));
+
+/** The shots one into the other, as one video without sound: each change is centred where the shot would have cut. */
 export async function makeBed(shots: Shot[], out: string, signal?: AbortSignal) {
+  const half = fadesOf(shots);
+  const frames = shots.map((s, i) => ({ at: Math.round(s.at * 30), len: Math.round(s.length * 30), lead: i ? half[i - 1]! : 0, tail: half[i] ?? 0 }));
+  const total = frames.at(-1)!.at + frames.at(-1)!.len;
+  const sec = (n: number) => (n / 30).toFixed(6);
   const graph = [
     // The last frame is held for a moment, so a shot never comes up a frame short.
-    ...shots.map((s, i) => `[${i}:v:0]fps=30,tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${Math.round(s.length * 30)},setpts=PTS-STARTPTS,setsar=1[v${i}]`),
-    `${shots.map((_, i) => `[v${i}]`).join('')}concat=n=${shots.length}:v=1[out]`,
+    ...frames.map((f, i) => `[${i}:v:0]fps=30,tpad=stop_mode=clone:stop_duration=2,trim=end_frame=${f.lead + f.len + f.tail},setpts=PTS-STARTPTS,setsar=1,settb=1/30[v${i}]`),
+    ...frames.slice(1).map((f, i) => `[${i ? `x${i}` : 'v0'}][v${i + 1}]xfade=transition=fade:duration=${sec(2 * f.lead)}:offset=${sec(f.at - f.lead)}[x${i + 1}]`),
+    `[${frames.length > 1 ? `x${frames.length - 1}` : 'v0'}]tpad=stop_mode=clone:stop_duration=1,trim=end_frame=${total}[out]`,
   ].join(';');
-  await run(requireBinary('ffmpeg'), ['-hide_banner', '-nostdin', '-y', '-v', 'error', ...shots.flatMap((s) => ['-ss', String(s.from), '-i', s.clip.file]), '-filter_complex', graph, '-map', '[out]', '-an', '-c:v', 'libx264', '-crf', '15', '-g', '15', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { signal });
+  const inputs = shots.flatMap((s, i) => ['-ss', Math.max(0, s.from - frames[i]!.lead / 30).toFixed(3), '-i', s.clip.file]);
+  await run(requireBinary('ffmpeg'), ['-hide_banner', '-nostdin', '-y', '-v', 'error', ...inputs, '-filter_complex', graph, '-map', '[out]', '-an', '-c:v', 'libx264', '-crf', '15', '-g', '15', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out], { signal });
 }

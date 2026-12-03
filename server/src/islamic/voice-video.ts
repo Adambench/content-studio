@@ -19,7 +19,7 @@ import { dropParts, makeParts } from './kdenlive.ts';
 import { drawPicture, joinVoice, lookOf, skippedDrawings, type Unit } from './picture.ts';
 import { cleanVoice, noiseText } from './room-noise.ts';
 import { checkQuote, uncheckedSources, withSources, type CheckedSource } from './script.ts';
-import { listScenery, makeBed, planShots, sceneryWishes } from './scenery.ts';
+import { gradeShots, listScenery, makeBed, planShots, sceneryWishes } from './scenery.ts';
 import { planVoice, type Heard, type Stretch } from './takes.ts';
 
 /** The page whose videos are made this way. Its folder's name never changes, whatever I call the page. */
@@ -152,7 +152,8 @@ async function make(ctx: JobContext, videoId: string) {
   ctx.progress(0.25, 'Drawing');
   const look = lookOf(notes);
   const duration = Math.ceil((plan.seconds + 1.6) * 30) / 30;
-  const shots = look === 'scenery' ? planShots(await listScenery(), units, duration, sceneryWishes(notes), videoId) : [];
+  const planned = look === 'scenery' ? planShots(await listScenery(), units, duration, sceneryWishes(notes), videoId) : [];
+  const shots = await gradeShots(planned, ctx.signal);
   const bed = join(work, 'bed.mp4');
   if (shots.length) await makeBed(shots, bed, ctx.signal);
   const picture = join(work, 'picture.mp4');

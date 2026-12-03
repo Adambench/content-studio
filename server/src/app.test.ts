@@ -24,7 +24,8 @@ const { planVoice } = await import('./islamic/takes.ts');
 const { quotes, withSources } = await import('./islamic/script.ts');
 const { lookOf } = await import('./islamic/picture.ts');
 const { parseScript, saidTwice } = await import('./islamic/script.ts');
-const { brightStretch, planShots, sceneryWishes } = await import('./islamic/scenery.ts');
+const { brightStretch, fadesOf, gradeClip, planShots, sceneryWishes } = await import('./islamic/scenery.ts');
+const { overlap } = await import('./islamic/kdenlive.ts');
 const { captions } = await import('./islamic/kdenlive.ts');
 const { projectXml } = await import('../../cli/kdenlive.ts');
 
@@ -218,6 +219,12 @@ test('scenery: the look, what plays behind, and the Kdenlive project', async () 
   assert.ok(Math.abs(shots.reduce((t, s) => (assert.ok(Math.abs(s.at - t) < 0.02), t + s.length), 0) - 16) < 0.02);
   assert.deepEqual(planShots(clips, lines, 16, [], 'v'), planShots(clips, lines, 16, [], 'v'));
   assert.throws(() => planShots([], lines, 16, [], 'v'), /no scenery clips/);
+  // Every shot has spare footage on both sides, so one can fade into the next; beside a short one the fade is shorter.
+  assert.ok(shots.every((s) => s.from >= 0.4 && s.from + s.length + 0.4 <= s.clip.seconds));
+  assert.deepEqual(fadesOf([{ length: 5 }, { length: 5 }, { length: 0.6 }]), [12, 6]);
+  const joined = [{ file: 'a.mp4', at: 0, in: 30, len: 150, fileLen: 600 }, { file: 'b.mp4', at: 150, in: 30, len: 150, fileLen: 600 }];
+  overlap(joined, [12]);
+  assert.deepEqual(joined.map((s) => [s.at, s.in, s.len]), [[0, 30, 162], [138, 18, 162]]);
 
   // The captions never overlap each other or a quote's card, and the last one stays a moment.
   const w = (text: string, at: number) => ({ words: text.split(' ').map((x, i): [string, number, number] => [x, at + i * 0.3, at + i * 0.3 + 0.35]) });
@@ -231,12 +238,26 @@ test('scenery: the look, what plays behind, and the Kdenlive project', async () 
   );
   assert.ok(!xml.includes('A & B'));
   for (const f of ['voice.flac', 'shot 1.mp4', 'shot 2.mp4', 'card 1.mov']) assert.ok(xml.includes(f), f);
+  const mixed = projectXml(
+    { title: 'M', made: 'j', total: 300, voice: item('voice.flac', 0, 300), shots: joined, cards: [], captions: '' },
+    { folder: '/v', media: '/v/media', name: 'M', project: '/v/m.kdenlive' },
+  );
+  assert.match(mixed, /<transition id="fade1-1" in="138" out="162">/);
 
   const page = (await call<{ id: string; slug: string }[]>('GET', '/api/pages')).json.find((p) => p.slug === 'gentle-return')!;
   const v = await call<V>('POST', '/api/videos', { pageId: page.id, title: 'No parts', plan: 'film', go: false });
   assert.equal((await call('GET', `/api/videos/${v.json.id}/kdenlive`)).status, 409);
   assert.ok((await call('GET', `/api/videos/${v.json.id}/kdenlive/..%2F..%2Fscript.md`)).status >= 400);
   assert.equal((await call('PUT', '/api/gr/scenery?tags=', Buffer.from('x'), { 'content-type': 'application/octet-stream' })).status, 400);
+});
+
+test('the grade keeps every column of the picture', { skip: !hasFfmpeg }, async () => {
+  const clip = join(dir, 'grey.mp4');
+  spawnSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=gray:s=1080x1920:r=30:d=1', '-pix_fmt', 'yuv420p', clip]);
+  const graded = await gradeClip(clip);
+  // How bright a strip 8 columns wide is: FFmpeg once left the last one black.
+  const strip = (x: number) => spawnSync('ffmpeg', ['-v', 'error', '-i', graded, '-vf', `crop=8:1920:${x}:0,format=gray`, '-frames:v', '1', '-f', 'rawvideo', '-']).stdout.reduce((a, b) => a + b, 0) / (8 * 1920);
+  assert.ok(Math.abs(strip(1072) - strip(536)) < 4, `${strip(1072)} at the right edge, ${strip(536)} in the middle`);
 });
 
 test('the board: ideas, series and planned days; Claude starting ends the plan', async () => {

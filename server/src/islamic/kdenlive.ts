@@ -14,7 +14,7 @@ import { HttpError, newId } from '../lib/util.ts';
 import { saveVersion } from '../services/versions.ts';
 import { clearApproval, endPlan, getVideo, videoDir } from '../services/videos.ts';
 import { drawPicture, joinVoice, LOUDNESS, type Unit } from './picture.ts';
-import type { Shot } from './scenery.ts';
+import { fadesOf, HALF_FADE, type Shot } from './scenery.ts';
 
 const fr = (t: number) => Math.round(t * 30);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -68,6 +68,20 @@ ${lines.join('\n')}
 `;
 }
 
+/** Each shot runs on past its cut into the next, which starts as much earlier, where both clips are long enough. */
+export function overlap(shots: KdenliveItem[], half: number[]) {
+  const roomy = shots.map((s) => s.len > 4 * HALF_FADE && s.fileLen >= s.len + 2 * HALF_FADE);
+  const fade = shots.map((s, i) => (i > 0 && roomy[i] && roomy[i - 1] && shots[i - 1]!.at + shots[i - 1]!.len === s.at ? half[i - 1]! : 0));
+  shots.forEach((s, i) => {
+    const lead = fade[i]!;
+    const tail = fade[i + 1] ?? 0;
+    s.len += lead + tail;
+    s.in = Math.max(0, Math.min(s.in - lead, s.fileLen - s.len));
+    s.at -= lead;
+    if (lead) s.fade = lead;
+  });
+}
+
 export async function makeParts(videoId: string, jobId: string, input: { units: Unit[]; shots: Shot[]; voice: string; duration: number }, signal: AbortSignal) {
   const dir = partsDir(videoId);
   const work = `${dir}.new`;
@@ -86,6 +100,7 @@ export async function makeParts(videoId: string, jobId: string, input: { units: 
     if (!existsSync(join(work, file))) await link(s.clip.file, join(work, file)).catch(() => copyFile(s.clip.file, join(work, file)));
     shots.push(await item(file, fr(s.at), fr(s.from), fr(s.length)));
   }
+  overlap(shots, fadesOf(input.shots));
   const cards: KdenliveItem[] = [];
   for (const [i, u] of input.units.entries()) {
     if (!u.quote) continue;

@@ -100,24 +100,36 @@ ${prop({ length: b.len, eof: 'pause', resource: b.file, mlt_service: 'avformat-n
 ${prop({ mlt_service: 'qtblend', kdenlive_id: 'qtblend', rect: both(rect(a), rect(b)), rotation: both('0', '0'), rotate_anchor: both('50% 50%', '50% 50%'), compositing: 0, distort: 0 })}
     </filter>`;
   };
+  // A track has two playlists. Shots that fade into each other take turns on them, and Kdenlive's "mix" joins them.
   const track = (t: number, label: string, items: KdenliveItem[], audio: boolean, moves = false) => {
-    let end = 0;
-    const body = items.map((i, k) => {
+    const sides: string[][] = [[], []];
+    const ends = [0, 0];
+    const mixes: string[] = [];
+    let side = 0;
+    items.forEach((i, k) => {
+      if (i.fade) {
+        const before = items[k - 1]!;
+        mixes.push(`  <transition id="fade${t}-${k}" in="${i.at}" out="${before.at + before.len}">
+${prop({ a_track: 0, b_track: 1, mlt_service: 'luma', kdenlive_id: 'luma', 'kdenlive:mixcut': i.fade, reverse: side, alpha_over: 1 })}
+  </transition>`);
+        side = 1 - side;
+      }
       const b = bins.get(i.file)!;
-      const gap = i.at - end;
-      end = i.at + i.len;
-      return `${gap > 0 ? `  <blank length="${gap}"/>\n` : ''}  <entry producer="${b.pid}" in="${i.in}" out="${i.in + i.len - 1}">
+      const gap = i.at - ends[side]!;
+      ends[side] = i.at + i.len;
+      sides[side]!.push(`${gap > 0 ? `  <blank length="${gap}"/>\n` : ''}  <entry producer="${b.pid}" in="${i.in}" out="${i.in + i.len - 1}">
     <property name="kdenlive:id">${b.id}</property>${moves ? move(i, k) : ''}
-  </entry>`;
+  </entry>`);
     });
     const mark = audio ? '  <property name="kdenlive:audio_track">1</property>\n' : '';
     const hide = audio ? 'video' : 'audio';
-    return `<playlist id="playlist${t * 2}">\n${mark}${body.join('\n')}\n</playlist>
-<playlist id="playlist${t * 2 + 1}">\n${mark}</playlist>
+    return `<playlist id="playlist${t * 2}">\n${mark}${sides[0]!.join('\n')}\n</playlist>
+<playlist id="playlist${t * 2 + 1}">\n${mark}${sides[1]!.join('\n')}\n</playlist>
 <tractor id="tractor${t}" in="0" out="${total - 1}">
 ${prop({ 'kdenlive:track_name': label, 'kdenlive:trackheight': 50, 'kdenlive:timeline_active': 1, ...(audio && { 'kdenlive:audio_track': 1 }) })}
   <track hide="${hide}" producer="playlist${t * 2}"/>
   <track hide="${hide}" producer="playlist${t * 2 + 1}"/>
+${mixes.join('\n')}
 </tractor>`;
   };
   const uuid = `{${randomUUID()}}`;

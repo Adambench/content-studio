@@ -68,7 +68,11 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   `Look: pattern` gold star patterns that draw themselves (`assets/looks/pattern.js`: only 8, 12, 16 or 24 points,
   never five or six pointed stars or cross shapes); or with
   `Look: scenery` my words over real places (the page's
-  `kit/scenery/`: public domain or CC0 clips, nobody in them; a clip's name is what it shows). A scenery video can be
+  `kit/scenery/`: public domain or CC0 clips, nobody in them; a clip's name is what it shows). Every clip is given the
+  same grade once (a copy in `.graded/g1/` beside it, made when it's added and when the server starts; bump `GRADE` in
+  `scenery.ts` to redo them; `format=gbrp` needs `EXACT` around it or the last columns come out black). Places fade
+  into each other, centred where the cut would be, so timings never move (the app: `xfade`; Kdenlive: its own mixes),
+  and a warm light passes over each change (the app's render only, not the Kdenlive project). A scenery video can be
   finished in Kdenlive on the laptop (`cs gr kdenlive <video>`; never write over a project), and `--send` brings the
   export back as a version. The words on screen are the script's. Claude writes its scripts (`cs gr`), quoting every ayah and
   hadith from the copies (never from memory; hadith only ṣaḥīḥ or ḥasan); one changed word and the quote is refused.
