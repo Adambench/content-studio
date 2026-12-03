@@ -6,8 +6,8 @@ works in the video's own folder on ai-server and saves versions; I leave notes p
 post. Every note teaches a lesson. A **page** is one Instagram account (called a brand until 2026-11-24): I give what
 I have (info, samples, a kit, links) and Claude sets it up with me in the page's own studio (`setup/`, a video row of
 kind `page`): name, voice, look (`kit/`), formats, first ideas, written into the page's CLAUDE.md for every video.
-**The only app** since 2026-12-03 (my call): `main`'s desktop app gets no new work and is turned off once its ideas and
-the Gentle Return maker are here and I've checked them. Before Claude starts, a video is a **card** (`videos.plan`: Idea ·
+**The only app** since 2026-12-03 (my call): `main`'s desktop app is turned off and its data deleted (ideas and scripts
+are here). Before Claude starts, a video is a **card** (`videos.plan`: Idea ·
 Writing · Ready to film) on the **Board**, with a day on the **Calendar** and a place in a **Series**; Claude starting ends
 the plan.
 PLAN.md has the decisions (*The app*), parts, targets and phases; read only the section you need.
