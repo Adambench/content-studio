@@ -23,6 +23,7 @@ const { get } = await import('./db/db.ts');
 const { planVoice } = await import('./islamic/takes.ts');
 const { quotes, withSources } = await import('./islamic/script.ts');
 const { lookOf } = await import('./islamic/picture.ts');
+const { parseScript, saidTwice } = await import('./islamic/script.ts');
 const { brightStretch, planShots, sceneryWishes } = await import('./islamic/scenery.ts');
 const { captions } = await import('./islamic/kdenlive.ts');
 const { projectXml } = await import('../../cli/kdenlive.ts');
@@ -401,4 +402,10 @@ test('only the tailnet, paired devices and this machine get in', async () => {
   for (let i = 0; i < 9; i++) assert.equal((await call('POST', '/api/pair', { code: 'WRONG123' }, funnel)).status, 401);
   const fresh = await call<{ code: string }>('POST', '/api/pair/code', {});
   assert.equal((await call('POST', '/api/pair', { code: fresh.json.code }, funnel)).status, 429);
+});
+
+test('a script that retells its quote is refused', () => {
+  const quote = '> [Bukhari 6412] There are two blessings that many people are deceived into losing: health and free time';
+  assert.equal(saidTwice(parseScript(`The Prophet taught that there are two blessings many people are deceived into losing: health and free time.\n${quote}`)).length, 1);
+  assert.equal(saidTwice(parseScript(`The Prophet ﷺ warned about two things.\n${quote}\nSo today, use one of them well.`)).length, 0);
 });

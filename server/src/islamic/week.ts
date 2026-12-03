@@ -35,7 +35,7 @@ export const HOW = `How to write (one file for the week, then \`cs gr add <file>
   Hashtags: #islam #reminder …           (five at most)
 Each script teaches one clear thing. It opens with a hook taken from the source itself (a question, or a surprising
 true fact), gives the story or the meaning, and ends with one thing to do today. Quote only from the copies, word for
-word (the check refuses one changed word; translators' brackets may be left out, "…" marks words left out of a hadith), never a ruling or a contested matter, no Arabic typed by hand (the ayah's frame shows it).
+word (the check refuses one changed word; translators' brackets may be left out, "…" marks words left out of a hadith). Never say a quote's words twice: lead into it ("The Prophet ﷺ warned about two things:"), never retell it first or after. Never a ruling or a contested matter, no Arabic typed by hand (the ayah's frame shows it).
 I record my voice and add it to the card; the server makes the video by itself, with no model call (retakes cut, then
 ink on paper: my words written as I say them, ayat and hadith in a gold frame with the source, "33 times" counted in
 dots, and a small drawing when a line names a thing it can draw: mill, mosque, door, house, moon, sun, tents, lantern,

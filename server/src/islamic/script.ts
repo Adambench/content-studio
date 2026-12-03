@@ -138,6 +138,33 @@ export async function checkQuote(quote: Quote, said: string): Promise<CheckedSou
   return base;
 }
 
+const spoken = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(' ').filter(Boolean);
+
+/** The longest run of words two texts both have, word after word. */
+function sharedRun(a: string, b: string) {
+  const x = spoken(a);
+  const y = spoken(b);
+  let best = 0;
+  for (let i = 0; i < x.length; i++)
+    for (let j = 0; j < y.length; j++) {
+      let n = 0;
+      while (i + n < x.length && x[i + n] === y[j + n]) n++;
+      best = Math.max(best, n);
+    }
+  return best;
+}
+
+/** Lines that say a quote's words just before or after the quote does, so I'd say the same sentence twice. */
+export function saidTwice(units: ScriptUnit[]): string[] {
+  return units.flatMap((u, i) =>
+    u.quote
+      ? [units[i - 1], units[i + 1]]
+          .filter((v): v is ScriptUnit => !!v && !v.quote && sharedRun(u.text, v.text) >= 6)
+          .map((v) => `“${v.text}” says the words of ${u.quote!.ref} a second time: lead into the quote without saying them`)
+      : [],
+  );
+}
+
 /** Every quote of a script, checked. */
 export async function checkScript(script: string) {
   const units = parseScript(script);
@@ -148,7 +175,7 @@ export async function checkScript(script: string) {
     .map((m) => `[${m[1]!}] isn't a reference I know: an ayah is surah:ayah (94:5-6), a hadith its collection and number (Bukhari 6416)`);
   const sources: CheckedSource[] = [];
   for (const u of units) if (u.quote) sources.push(await checkQuote(u.quote, u.text));
-  return { units, sources, problems: [...unknown, ...sources.filter((s) => s.problem).map((s) => `${s.citation}: ${s.problem}`)] };
+  return { units, sources, problems: [...unknown, ...saidTwice(units), ...sources.filter((s) => s.problem).map((s) => `${s.citation}: ${s.problem}`)] };
 }
 
 export const SOURCES_HEADING = 'Sources (check each one before posting):';
