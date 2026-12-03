@@ -198,8 +198,6 @@ fg.fillStyle = fg.createPattern(grain, 'repeat');
 fg.fillRect(0, 0, 1080, 1920);
 
 // An ayah's Arabic takes the sky: the moon steps back while it is there.
-const arabicAt = D.units.flatMap((u, i) => (u.quote?.arabic ? [[u.words[0][1] - 0.1, Math.min(u.words[u.words.length - 1][2] + 0.9, D.units[i + 1]?.words[0][1] ?? DUR)]] : []));
-const behindArabic = (t) => Math.max(0, ...arabicAt.map(([a, b]) => pr(t, a - 0.4, a + 0.2) * (1 - pr(t, b - 0.3, b + 0.3))));
 
 /** Where the camera is, in stretches: it walks on at each change, and drifts a little while it stays. */
 function walk(t) {
@@ -225,7 +223,7 @@ function render(t) {
     g.globalAlpha = (0.55 + 0.45 * Math.sin(t * s.pace + i)) * (1 - day * 0.75);
     g.drawImage(star, s.x - s.size / 2, s.y - s.size / 2, s.size, s.size);
   });
-  g.globalAlpha = skipped('moon') ? 0 : (1 - day * 0.7) * (1 - 0.86 * behindArabic(t));
+  g.globalAlpha = skipped('moon') ? 0 : (1 - day * 0.7) * (1 - 0.86 * W.behindArabic(t));
   g.drawImage(moon, -at * 14, t * 2.2);
   g.globalAlpha = 1;
   for (const [c, pace] of sheets) g.drawImage(c, -at * 1080 * pace, TOP);

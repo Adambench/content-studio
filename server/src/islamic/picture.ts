@@ -15,15 +15,16 @@ import { requireBinary, run } from '../lib/proc.ts';
 // "scenery" (`Look: scenery` in the notes): my words over real places (scenery.ts), each lighting up as I say it.
 // "paper" (`Look: paper`): a land cut out of paper, lit from behind, showing what my words name, night to dawn.
 
-export type Look = 'ink' | 'scenery' | 'paper';
+export type Look = 'ink' | 'scenery' | 'paper' | 'pattern';
 export type Unit = { words: [string, number, number][]; quote?: { citation: string; arabic?: string } };
 
-/** "Look: scenery" or "Look: paper" in the notes; ink on paper when they name none. */
+/** "Look: scenery", "Look: paper" or "Look: pattern" in the notes; ink on paper when they name none. */
 export function lookOf(notes: string): Look {
   const m = /^\s*look\s*:\s*(.+)$/im.exec(notes);
   const named = m ? m[1]!.trim().toLowerCase() : '';
   if (/^(scenery|footage|film)\b/.test(named)) return 'scenery';
   if (/^(paper|cut paper|lantern)\b/.test(named)) return 'paper';
+  if (/^(patterns?|geometry|geometric)\b/.test(named)) return 'pattern';
   return 'ink';
 }
 
@@ -56,6 +57,7 @@ type Data = { units: Unit[]; duration: number; spokenUntil: number; skip: string
 const STAGE = {
   ink: { family: 'Playfair Display', under: '#cbb994', scripts: ['ink.js'], body: () => '<div id="page"></div><div id="shade"></div>' },
   paper: { family: 'Playfair Display', under: '#0f1230', scripts: ['words.js', 'paper.js'], body: () => '<div id="stage"></div><div id="text"></div>' },
+  pattern: { family: 'Playfair Display', under: '#04121a', scripts: ['words.js', 'pattern.js'], body: () => '<div id="stage"></div><div id="text"></div>' },
   scenery: {
     family: 'Inter',
     scripts: ['words.js', 'scenery.js'],

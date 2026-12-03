@@ -203,6 +203,7 @@ test('scenery: the look, what plays behind, and the Kdenlive project', async () 
   assert.equal(lookOf('Look: scenery\nScenery: night sky, rain'), 'scenery');
   assert.equal(lookOf('Look: paper'), 'paper');
   assert.equal(lookOf('look:  Cut paper'), 'paper');
+  assert.equal(lookOf('Look: patterns'), 'pattern');
   assert.equal(lookOf('Look: ink on paper'), 'ink');
   assert.deepEqual(sceneryWishes('Scenery: night sky, rain'), ['night sky', 'rain']);
   // A sunrise starts black: only what can be seen is kept.

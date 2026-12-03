@@ -27,7 +27,7 @@ export const HOW = `How to write (one file for the week, then \`cs gr add <file>
   > [Bukhari 6416] <the Prophet's ﷺ words exactly as \`cs gr hadith\` / \`cs gr find\` print them (the narrator left out)>
   Notes:
   Drawings: no door, no moon             (optional; "none" leaves every drawing out)
-  Look: paper                            (optional: "paper" or "scenery" instead of ink on paper)
+  Look: paper                            (optional: "paper", "pattern" or "scenery" instead of ink on paper)
   Scenery: night sky, desert, rain       (optional, with "Look: scenery": what plays behind, in this order; \`cs gr scenery\` lists what there is)
   <anything else for me>
   Caption:
@@ -42,7 +42,7 @@ dots, and a small drawing when a line names a thing it can draw: mill, mosque, d
 book, palm, tree, seed, mountain, waves, boat, cup, bread, rain, road, mat, coins, letter, phone, clock, key, heart,
 wall). With "Look: paper" it is a land cut out of paper, lit from behind: the camera walks on as I speak, the sky goes
 from night to dawn, and each stretch shows what the words name (mosque, palm, house, door, mountain, sea, tree, tents,
-book, well, rain, road; "Drawings: no …" works here too). With "Look: scenery" it is my words over real places, with the same quotes and counts and no drawings; it can be
+book, well, rain, road; "Drawings: no …" works here too). With "Look: pattern" gold lines draw star patterns while I speak (one for each stretch, nothing pictured), and dots count along with "33 times". With "Look: scenery" it is my words over real places, with the same quotes and counts and no drawings; it can be
 finished in Kdenlive. Plain concrete words make better videos. Sources go into the notes for me to tick (\`- [x]\`) after reading them
 on quran.com / sunnah.com: Approve waits for them.`;
 

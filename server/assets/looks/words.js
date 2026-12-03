@@ -60,6 +60,7 @@ function captions(style) {
 
   // ---- the source of what I quote, and an ayah's Arabic ----
   const arabics = [];
+  const arabicAt = [];
   D.units.forEach((unit, u) => {
     if (!unit.quote) return;
     const a = Math.max(0, unit.words[0][1] - 0.1);
@@ -68,6 +69,7 @@ function captions(style) {
     const show = (d) => items.push((t) => (d.style.opacity = out(pr(t, a, a + 0.5)) * (1 - pr(t, b - 0.3, b))));
     show(el(esc(unit.quote.citation), `top:${s.sourceTop}px;font:500 38px/1.3 ${FONT};color:${s.color};${s.shadow}`));
     if (!unit.quote.arabic) return;
+    arabicAt.push([a, b]);
     // As large as fits above my words.
     const k = arabics.length;
     const d = el(esc(unit.quote.arabic), `bottom:${s.arabicBottom}px;padding:0 ${s.pad - 6}px;font:500 ${D.heights?.[k] ?? 84}px/1.75 'Noto Naskh Arabic',serif;color:${s.gold};direction:rtl;text-wrap:balance;${s.shadow}`);
@@ -77,7 +79,7 @@ function captions(style) {
 
   // ---- what is counted, very large ----
   if (counts.length) {
-    const big = el('', `top:${s.countTop}px;font:700 560px/1 ${FONT};letter-spacing:-.06em;color:${s.color};font-variant-numeric:tabular-nums;${s.shadow}`);
+    const big = el('', `top:${s.countTop}px;font:700 560px/1 ${FONT};letter-spacing:-.06em;color:${s.color};font-variant-numeric:lining-nums tabular-nums;${s.shadow}`);
     items.push((t) => {
       const c = counts.find((x) => t >= x.s - 0.1 && t < x.e + 0.1);
       big.style.opacity = c ? 1 : 0;
@@ -86,6 +88,9 @@ function captions(style) {
   }
 
   return {
+    counts,
+    /** How much an ayah's Arabic is up (0 to 1), for what has to step back for it. */
+    behindArabic: (t) => Math.max(0, ...arabicAt.map(([a, b]) => pr(t, a - 0.4, a + 0.2) * (1 - pr(t, b - 0.3, b + 0.3)))),
     render(t) {
       for (const f of items) f(t);
     },

@@ -64,7 +64,9 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 - **Gentle Return's videos are made without Claude**: a voice recording landing on a card that has a script (or Go, or
   `cs gr make`) starts the `voice` job on ai-server: Whisper, my retakes cut, the voice cleaned, the picture drawn,
   a version saved. Ink on paper; with `Look: paper` in the notes a cut paper land that shows what the words name
-  (`assets/looks/paper.js`: paint each sheet once, shadows per frame are far too slow; things only); or with
+  (`assets/looks/paper.js`: paint each sheet once, shadows per frame are far too slow; things only); with
+  `Look: pattern` gold star patterns that draw themselves (`assets/looks/pattern.js`: only 8, 12, 16 or 24 points,
+  never five or six pointed stars or cross shapes); or with
   `Look: scenery` my words over real places (the page's
   `kit/scenery/`: public domain or CC0 clips, nobody in them; a clip's name is what it shows). A scenery video can be
   finished in Kdenlive on the laptop (`cs gr kdenlive <video>`; never write over a project), and `--send` brings the
