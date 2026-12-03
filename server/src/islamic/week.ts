@@ -27,8 +27,8 @@ export const HOW = `How to write (one file for the week, then \`cs gr add <file>
   > [Bukhari 6416] <the Prophet's ﷺ words exactly as \`cs gr hadith\` / \`cs gr find\` print them (the narrator left out)>
   Notes:
   Drawings: no door, no moon             (optional; "none" leaves every drawing out)
-  Look: scenery                          (optional: my words over real places instead of ink on paper)
-  Scenery: night sky, desert, rain       (optional, with that look: what plays behind, in this order; \`cs gr scenery\` lists what there is)
+  Look: paper                            (optional: "paper" or "scenery" instead of ink on paper)
+  Scenery: night sky, desert, rain       (optional, with "Look: scenery": what plays behind, in this order; \`cs gr scenery\` lists what there is)
   <anything else for me>
   Caption:
   <the Instagram caption: a line that makes them stop, the lesson in a sentence or two; the sources are added>
@@ -40,7 +40,9 @@ I record my voice and add it to the card; the server makes the video by itself, 
 ink on paper: my words written as I say them, ayat and hadith in a gold frame with the source, "33 times" counted in
 dots, and a small drawing when a line names a thing it can draw: mill, mosque, door, house, moon, sun, tents, lantern,
 book, palm, tree, seed, mountain, waves, boat, cup, bread, rain, road, mat, coins, letter, phone, clock, key, heart,
-wall). With "Look: scenery" it is my words over real places, with the same quotes and counts and no drawings; it can be
+wall). With "Look: paper" it is a land cut out of paper, lit from behind: the camera walks on as I speak, the sky goes
+from night to dawn, and each stretch shows what the words name (mosque, palm, house, door, mountain, sea, tree, tents,
+book, well, rain, road; "Drawings: no …" works here too). With "Look: scenery" it is my words over real places, with the same quotes and counts and no drawings; it can be
 finished in Kdenlive. Plain concrete words make better videos. Sources go into the notes for me to tick (\`- [x]\`) after reading them
 on quran.com / sunnah.com: Approve waits for them.`;
 

@@ -201,6 +201,9 @@ test('a quote is the source word for word', () => {
 test('scenery: the look, what plays behind, and the Kdenlive project', async () => {
   assert.equal(lookOf('Drawings: none'), 'ink');
   assert.equal(lookOf('Look: scenery\nScenery: night sky, rain'), 'scenery');
+  assert.equal(lookOf('Look: paper'), 'paper');
+  assert.equal(lookOf('look:  Cut paper'), 'paper');
+  assert.equal(lookOf('Look: ink on paper'), 'ink');
   assert.deepEqual(sceneryWishes('Scenery: night sky, rain'), ['night sky', 'rain']);
   // A sunrise starts black: only what can be seen is kept.
   assert.deepEqual(brightStretch([0, 1, 2, 30, 40, 50, 60, 1]), [3, 7]);

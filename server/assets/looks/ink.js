@@ -106,8 +106,6 @@ const DRAWINGS = {
   heart: { re: /^(hearts?|loves?|loved)$/, h: 320, art: () => line('M540 290Q330 170 360 90Q400 10 480 40Q530 60 540 110Q550 60 600 40Q680 10 720 90Q750 170 540 290Z', red) },
   wall: { re: /^(walls?|bricks?|buil(d|ds|t|ding))$/, h: 270, art: () => [0, 1, 2, 3].map((r) => line(`M330 ${30 + r * 56}H750`) + [0, 1, 2, 3].map((c) => line(`M${(r % 2 ? 400 : 330) + c * 140} ${30 + r * 56}V${86 + r * 56}`, r === 1 && c === 2 ? red : '')).join('')).join('') + line('M330 254H750') },
 };
-// A line about the unseen (Paradise, the Fire, the grave, the angels) gets no drawing at all.
-const UNSEEN = /\b(paradise|jannah|garden|hell|hellfire|jahannam|fire|graves?|angels?|jibr[iī]l|gabriel|throne|souls?|jinn|shay[tṭ][aā]n|satan|devil|judge?ment|resurrection|hereafter|allah['’]s (face|hands?))\b/i;
 const drawn = new Set(D.skip);
 let lastDrawing = -9;
 function drawingFor(b) {

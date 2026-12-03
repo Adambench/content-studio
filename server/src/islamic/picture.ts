@@ -13,14 +13,18 @@ import { requireBinary, run } from '../lib/proc.ts';
 // "ink" (the usual one): a long sheet of paper writes my words as I say them, draws the things they name (never a
 // person, an animal or the unseen), counts what is counted, and frames each ayah and hadith in gold with its source.
 // "scenery" (`Look: scenery` in the notes): my words over real places (scenery.ts), each lighting up as I say it.
+// "paper" (`Look: paper`): a land cut out of paper, lit from behind, showing what my words name, night to dawn.
 
-export type Look = 'ink' | 'scenery';
+export type Look = 'ink' | 'scenery' | 'paper';
 export type Unit = { words: [string, number, number][]; quote?: { citation: string; arabic?: string } };
 
-/** "Look: scenery" in the notes; ink on paper when they name none. */
+/** "Look: scenery" or "Look: paper" in the notes; ink on paper when they name none. */
 export function lookOf(notes: string): Look {
-  const m = /^\s*look\s*:\s*(\w+)/im.exec(notes);
-  return m && /^(scenery|footage|film)$/i.test(m[1]!) ? 'scenery' : 'ink';
+  const m = /^\s*look\s*:\s*(.+)$/im.exec(notes);
+  const named = m ? m[1]!.trim().toLowerCase() : '';
+  if (/^(scenery|footage|film)\b/.test(named)) return 'scenery';
+  if (/^(paper|cut paper|lantern)\b/.test(named)) return 'paper';
+  return 'ink';
 }
 
 /** "Drawings: none", or "Drawings: no door, no moon": what the sheet leaves out. */
@@ -48,10 +52,13 @@ const ASSETS = join(config.repoRoot, 'server/assets');
 
 type Data = { units: Unit[]; duration: number; spokenUntil: number; skip: string[]; cuts?: number[]; card?: boolean; heights?: number[] };
 
+// Each look: its type face, the colour under it, the files that draw it (after common.js) and what its page holds.
 const STAGE = {
-  ink: { family: 'Playfair Display', under: '#cbb994', body: () => '<div id="page"></div><div id="shade"></div>' },
+  ink: { family: 'Playfair Display', under: '#cbb994', scripts: ['ink.js'], body: () => '<div id="page"></div><div id="shade"></div>' },
+  paper: { family: 'Playfair Display', under: '#0f1230', scripts: ['words.js', 'paper.js'], body: () => '<div id="stage"></div><div id="text"></div>' },
   scenery: {
     family: 'Inter',
+    scripts: ['words.js', 'scenery.js'],
     under: '#000',
     body: (d: Data) =>
       `${d.card ? '' : `<div id="cam"><video id="bed" src="bed.mp4" muted playsinline data-start="0" data-duration="${d.duration}" data-track-index="0"></video></div>`}<div id="text"></div>`,
@@ -65,13 +72,13 @@ async function writeProject(look: Look, dir: string, data: Data) {
   await mkdir(join(dir, 'fonts'), { recursive: true });
   for (const f of faces) await copyFile(join(ASSETS, 'fonts', f.file), join(dir, 'fonts', f.file));
   await copyFile(createRequire(import.meta.url).resolve('gsap/dist/gsap.min.js'), join(dir, 'gsap.min.js'));
-  const script = await Promise.all(['common.js', `${look}.js`].map((f) => readFile(join(ASSETS, 'looks', f), 'utf8')));
+  const script = await Promise.all(['common.js', ...stage.scripts].map((f) => readFile(join(ASSETS, 'looks', f), 'utf8')));
   await writeFile(
     join(dir, 'index.html'),
     `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${look}</title><style>${faces.map((f) => f.css).join('')}
 *{margin:0;padding:0;box-sizing:border-box}html,body{width:1080px;height:1920px;overflow:hidden;background:${data.card ? 'transparent' : stage.under}}
-#main{position:absolute;inset:0;width:1080px;height:1920px;overflow:hidden}#shade,#cam,#text,#bed{position:absolute;inset:0}#bed{width:1080px;height:1920px;object-fit:cover}</style></head>
+#main{position:absolute;inset:0;width:1080px;height:1920px;overflow:hidden}#shade,#cam,#stage,#text,#bed{position:absolute;inset:0}#bed{width:1080px;height:1920px;object-fit:cover}</style></head>
 <body><div id="main" data-composition-id="main" data-start="0" data-duration="${data.duration}" data-width="1080" data-height="1920">${stage.body(data)}</div>
 <script src="gsap.min.js"></script><script>window.LOOK=${JSON.stringify(data).replace(/</g, '\\u003c')}</script><script>${script.join('\n')}</script></body></html>`,
   );

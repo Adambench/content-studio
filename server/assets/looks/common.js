@@ -35,6 +35,9 @@ function timesIn(words) {
   return null;
 }
 
+// A line about the unseen (Paradise, the Fire, the grave, the angels) is never pictured.
+const UNSEEN = /\b(paradise|jannah|garden|hell|hellfire|jahannam|fire|graves?|angels?|jibr[iī]l|gabriel|throne|souls?|jinn|shay[tṭ][aā]n|satan|devil|judge?ment|resurrection|hereafter|allah['’]s (face|hands?))\b/i;
+
 // ---- the timeline HyperFrames seeks ----
 function start(render) {
   const tl = gsap.timeline({ paused: true });
