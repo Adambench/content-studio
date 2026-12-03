@@ -7,7 +7,9 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
+import type { KdenliveParts } from '../shared/kdenlive.ts';
 import type { Brain, ClaudeCall, Job, Page, Plan, Series, ThreadItem, Video, VideoDetail, VideoSummary } from '../shared/types.ts';
+import { exportsToSend, openKdenlive, writeProject } from './kdenlive.ts';
 
 const HELP = `cs — Content Studio from the terminal
 
@@ -39,6 +41,11 @@ const HELP = `cs — Content Studio from the terminal
                                       the words to quote, from the app's copies (find: hadith that say these words)
   cs gr check <file> · cs gr add <file>   a week of scripts: every quote checked, then a card to record for each
   cs gr make <video>                  its video again, from its newest voice recording (no model call)
+  cs gr scenery · cs gr scenery add <file> "<what it shows>"
+                                      the places behind the words ("Look: scenery" in the notes); only clips with nobody
+                                      in them, that are free to use
+  cs gr kdenlive <video> [--send]     open one made with that look in Kdenlive on this computer, and send back what I
+                                      export (--send: only send what's already exported)
   cs runs [video]                     what each Claude run cost: turns, biggest context, weighted tokens, usage
   cs todo                             pipeline fixes the videos' Claude asked for (~/studio/pipeline-todo.md)
 
@@ -145,6 +152,8 @@ async function main() {
   const opt = { kind: flag('kind'), role: flag('role'), color: flag('color'), seconds: flag('seconds'), input: flag('input'), cpu: flag('cpu') === 'true', mode: flag('mode'), noGo: flag('no-go') === 'true', make: flag('make') === 'true' };
   const plan = { stage: flag('stage'), series: flag('series'), episode: flag('episode'), on: flag('on'), script: flag('script') };
   const about = flag('about');
+  const send = args[0] === 'gr' && flag('send') === 'true';
+  const noOpen = args[0] === 'gr' && flag('no-open') === 'true';
   const [cmd, ...rest] = args;
   switch (cmd) {
     case undefined:
@@ -293,6 +302,36 @@ async function main() {
         const id = await videoId(words.join(' '));
         const job = await api<Job>(`/api/videos/${id}/make-from-voice`, { body: {} });
         return wait ? follow(id, job, all) : console.log('The server is making it.');
+      }
+      if (sub === 'scenery') {
+        if (words[0] !== 'add') return get('/api/gr/scenery');
+        const [, file, ...tags] = words;
+        if (!file || !tags.length) throw new Error('Usage: cs gr scenery add <file> "<what it shows>"');
+        const r = await api<{ name: string }>(`/api/gr/scenery?tags=${encodeURIComponent(tags.join(' '))}`, { method: 'PUT', raw: createReadStream(file), headers: { 'content-type': 'application/octet-stream' } });
+        return console.log(`Added: ${r.name}`);
+      }
+      if (sub === 'kdenlive') {
+        const id = await videoId(words.join(' '));
+        const sendExports = async () => {
+          const found = await exportsToSend(id);
+          for (const e of found) {
+            const v = await api<{ n: number }>(`/api/videos/${id}/export`, { method: 'PUT', raw: createReadStream(e.file), headers: { 'content-type': 'application/octet-stream' } });
+            e.done();
+            console.log(`Sent ${basename(e.file)}: it's version ${v.n}.`);
+          }
+          return found.length;
+        };
+        if (send) {
+          if (!(await sendExports())) console.log('Nothing new is exported in its folder.');
+          return;
+        }
+        const { project, isNew } = await writeProject(server(), id, await api<KdenliveParts>(`/api/videos/${id}/kdenlive`));
+        console.log(`${isNew ? 'New project' : 'The project'}: ${project}`);
+        if (noOpen) return;
+        openKdenlive(project);
+        console.log('Kdenlive is opening. Export the video into the same folder and it comes back as a new version (Ctrl+C stops waiting; later: --send).');
+        while (!(await sendExports())) await new Promise((r) => setTimeout(r, 7000));
+        return;
       }
       throw new Error(`Unknown: cs gr ${sub}`);
     }

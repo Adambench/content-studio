@@ -38,7 +38,8 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   `routes.ts`, `terminal.ts` = Claude Code in the browser, a video's Terminal tab, over a WebSocket), `islamic/`
   (Gentle Return: the Qur'an copy `quran.ts`, the graded hadith copy `hadith.ts`, a script's quotes checked word for
   word `script.ts`, the week's file `week.ts`, and the video from my voice: `voice-video.ts` = the `voice` job,
-  `takes.ts` = the last full take of each line, `room-noise.ts`, `ink.ts` + `assets/ink/page.js` = the drawing).
+  `takes.ts` = the last full take of each line, `room-noise.ts`, `picture.ts` + `assets/looks/` = the drawing, one file
+  per look, `scenery.ts` = the places behind the words, `kdenlive.ts` = the parts of a Kdenlive project).
 - `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox, Board,
   Calendar, Series (`lib/plan.ts`, `PlanHeader`), video
   page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Brain, Server,
@@ -61,8 +62,11 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   bulk (`cs setup … --later`) run one at a time, and Go (or any message) starts a held one now. What I press and wait
   on never waits (`now: true`).
 - **Gentle Return's videos are made without Claude**: a voice recording landing on a card that has a script (or Go, or
-  `cs gr make`) starts the `voice` job on ai-server: Whisper, my retakes cut, the voice cleaned, ink on paper drawn,
-  a version saved. The words on screen are the script's. Claude writes its scripts (`cs gr`), quoting every ayah and
+  `cs gr make`) starts the `voice` job on ai-server: Whisper, my retakes cut, the voice cleaned, the picture drawn,
+  a version saved. Ink on paper, or with `Look: scenery` in the notes my words over real places (the page's
+  `kit/scenery/`: public domain or CC0 clips, nobody in them; a clip's name is what it shows). A scenery video can be
+  finished in Kdenlive on the laptop (`cs gr kdenlive <video>`; never write over a project), and `--send` brings the
+  export back as a version. The words on screen are the script's. Claude writes its scripts (`cs gr`), quoting every ayah and
   hadith from the copies (never from memory; hadith only ṣaḥīḥ or ḥasan); one changed word and the quote is refused.
   Approve waits for each source ticked `- [x]` in the script's notes. Carousels there, and Fix, still go to Claude.
 - **Claude never approves or publishes**: Approve is my click; there is no publishing code.
@@ -96,7 +100,7 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 - `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `idea`, `plan`, `script`,
   `series` (cards before Claude starts), `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,
   `thread`, `approve`, `posted`, `test-render`, `jobs`, `pair`, `runs` (what each Claude run cost), `todo`, and `gr`
-  (Gentle Return: the brief, `ayah`, `hadith`, `find`, `check <file>`, `add <file>`, `make <video>`). `CS_SERVER` points it elsewhere (e.g. a test server).
+  (Gentle Return: the brief, `ayah`, `hadith`, `find`, `check <file>`, `add <file>`, `make <video>`, `scenery [add]`, `kdenlive <video> [--send]`). `CS_SERVER` points it elsewhere (e.g. a test server).
 - `npm run android` — `cap sync` of the shell. APKs come from CI on a `v*` tag (bump the root `package.json`
   version). Never generate a new signing key.
 

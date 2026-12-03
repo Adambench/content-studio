@@ -1,7 +1,16 @@
 // What `cs gr` asks for: plain text back, as short as it can be (Claude reads it).
+import { createWriteStream } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
+import { newId } from '../lib/util.ts';
 import { lookupHadith, searchHadith } from './hadith.ts';
+import { partFile, readParts, saveExport } from './kdenlive.ts';
 import { lookupAyat, TRANSLATION } from './quran.ts';
+import { addScenery, listScenery } from './scenery.ts';
 import { queueVoice } from './voice-video.ts';
 import { addWeek, brief, checkWeek } from './week.ts';
 
@@ -34,4 +43,27 @@ export function registerIslamic(app: FastifyInstance) {
   app.post('/api/gr/add', async (req) => addWeek(req.body));
 
   app.post<{ Params: { id: string } }>('/api/videos/:id/make-from-voice', async (req) => queueVoice(req.params.id));
+
+  // The places behind the words ("Look: scenery").
+  app.get('/api/gr/scenery', async () => {
+    const clips = await listScenery();
+    return { text: clips.length ? clips.map((c) => `${c.name} · ${Math.round(c.seconds)} s`).join('\n') : 'No scenery clips yet: cs gr scenery add <file> "<what it shows>"' };
+  });
+  app.put<{ Querystring: { tags?: string } }>('/api/gr/scenery', async (req) => {
+    const file = join(tmpdir(), `scenery-${newId()}`);
+    try {
+      await pipeline(req.body as Readable, createWriteStream(file));
+      return { name: await addScenery(file, req.query.tags ?? '') };
+    } finally {
+      await rm(file, { force: true });
+    }
+  });
+
+  // Finishing one in Kdenlive: its parts, and the video I export coming back as a version.
+  app.get<{ Params: { id: string } }>('/api/videos/:id/kdenlive', async (req) => readParts(req.params.id));
+  app.get<{ Params: { id: string; file: string } }>('/api/videos/:id/kdenlive/:file', async (req, reply) => {
+    const file = partFile(req.params.id, req.params.file);
+    return file ? reply.sendFile(basename(file), dirname(file)) : reply.code(404).send({ error: 'Not found' });
+  });
+  app.put<{ Params: { id: string } }>('/api/videos/:id/export', async (req) => saveExport(req.params.id, req.body as Readable, 'Finished in Kdenlive'));
 }

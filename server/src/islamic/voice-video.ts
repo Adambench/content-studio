@@ -1,6 +1,6 @@
 // Gentle Return's videos, made from my voice on this machine with no model call but Whisper: the recording is written
 // down, each line of the script found in it (takes.ts), the voice cleaned and cut, every ayah and hadith checked
-// against the app's copies (script.ts), and the sheet of paper drawn (ink.ts). The result is a version like any other.
+// against the app's copies (script.ts), and the picture drawn (picture.ts): ink on paper, or my words over real places. The result is a version like any other.
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -15,9 +15,11 @@ import { getPage } from '../services/pages.ts';
 import { addThread } from '../services/thread.ts';
 import { saveVersion } from '../services/versions.ts';
 import { clearApproval, endPlan, getVideo, readScript, videoDir, writeScript } from '../services/videos.ts';
-import { drawInk, joinVoice, skippedDrawings, type InkUnit } from './ink.ts';
+import { dropParts, makeParts } from './kdenlive.ts';
+import { drawPicture, joinVoice, lookOf, skippedDrawings, type Unit } from './picture.ts';
 import { cleanVoice, noiseText } from './room-noise.ts';
 import { checkQuote, uncheckedSources, withSources, type CheckedSource } from './script.ts';
+import { listScenery, makeBed, planShots, sceneryWishes } from './scenery.ts';
 import { planVoice, type Heard, type Stretch } from './takes.ts';
 
 /** The page whose videos are made this way. Its folder's name never changes, whatever I call the page. */
@@ -133,9 +135,9 @@ async function make(ctx: JobContext, videoId: string) {
   // The ayat and hadith I quote, framed with their source while I read them, once checked against the app's copies.
   const said = [...plan.notes];
   const sources: CheckedSource[] = [];
-  const units: InkUnit[] = [];
+  const units: Unit[] = [];
   for (const line of plan.lines) {
-    const unit: InkUnit = { words: line.words };
+    const unit: Unit = { words: line.words };
     if (line.quote) {
       const checked = await checkQuote(line.quote, line.text).catch((err) => ({ problem: errorText(err) }) as Awaited<ReturnType<typeof checkQuote>>);
       if (checked.problem) said.push(`${line.quote.ref}: ${checked.problem}; its frame and source are left out`);
@@ -148,11 +150,22 @@ async function make(ctx: JobContext, videoId: string) {
   }
 
   ctx.progress(0.25, 'Drawing');
+  const look = lookOf(notes);
+  const duration = Math.ceil((plan.seconds + 1.6) * 30) / 30;
+  const shots = look === 'scenery' ? planShots(await listScenery(), units, duration, sceneryWishes(notes), videoId) : [];
+  const bed = join(work, 'bed.mp4');
+  if (shots.length) await makeBed(shots, bed, ctx.signal);
   const picture = join(work, 'picture.mp4');
-  await drawInk({ units, duration: r3(plan.seconds + 1.6), skip: skippedDrawings(notes) }, join(work, 'ink'), picture, {
+  await drawPicture(look, { units, duration: r3(duration), skip: skippedDrawings(notes), ...(shots.length && { bed: { file: bed, cuts: shots.map((s) => s.at) } }) }, join(work, look), picture, {
     signal: ctx.signal,
-    onProgress: (f, stage) => ctx.progress(0.25 + 0.7 * f, stage === 'Waiting for the GPU' ? stage : 'Drawing'),
+    onProgress: (f, stage) => ctx.progress(0.25 + (shots.length ? 0.5 : 0.7) * f, stage === 'Waiting for the GPU' ? stage : 'Drawing'),
   });
+  if (shots.length) {
+    ctx.progress(0.78, 'Making the parts for Kdenlive');
+    await makeParts(videoId, ctx.job.id, { units, shots, voice: cut, duration }, ctx.signal);
+    await rm(bed, { force: true });
+    await rm(join(work, look, 'bed.mp4'), { force: true });
+  } else await dropParts(videoId);
   const out = join(work, 'video.mp4');
   await joinVoice(picture, cut, out, ctx.signal);
 

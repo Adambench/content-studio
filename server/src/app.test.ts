@@ -22,6 +22,10 @@ const { refusal } = await import('./engine/guard.ts');
 const { get } = await import('./db/db.ts');
 const { planVoice } = await import('./islamic/takes.ts');
 const { quotes, withSources } = await import('./islamic/script.ts');
+const { lookOf } = await import('./islamic/picture.ts');
+const { brightStretch, planShots, sceneryWishes } = await import('./islamic/scenery.ts');
+const { captions } = await import('./islamic/kdenlive.ts');
+const { projectXml } = await import('../../cli/kdenlive.ts');
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
@@ -192,6 +196,42 @@ test('a quote is the source word for word', () => {
   assert.ok(quotes('Say SubhanAllah thirty-three times… for that is better.', hadith, false));
   assert.ok(!quotes('Say SubhanAllah thirty-three times, and do forget it', hadith, false));
   assert.ok(!quotes('for that is better… Say Subhan Allah', hadith, false));
+});
+
+test('scenery: the look, what plays behind, and the Kdenlive project', async () => {
+  assert.equal(lookOf('Drawings: none'), 'ink');
+  assert.equal(lookOf('Look: scenery\nScenery: night sky, rain'), 'scenery');
+  assert.deepEqual(sceneryWishes('Scenery: night sky, rain'), ['night sky', 'rain']);
+  // A sunrise starts black: only what can be seen is kept.
+  assert.deepEqual(brightStretch([0, 1, 2, 30, 40, 50, 60, 1]), [3, 7]);
+
+  const clips = ['rain', 'night sky stars', 'desert'].map((name) => ({ file: `/k/${name}.mp4`, name, tags: name.split(' '), seconds: 20 }));
+  const lines = [0, 5, 10].map((t) => ({ words: [['Word', t, t + 4.5]] as [string, number, number][] }));
+  const shots = planShots(clips, lines, 16, ['night sky', 'rain'], 'v');
+  assert.deepEqual(shots.map((s) => s.clip.name), ['night sky stars', 'rain', 'night sky stars']);
+  // They fill the whole video, one after the other.
+  assert.ok(Math.abs(shots.reduce((t, s) => (assert.ok(Math.abs(s.at - t) < 0.02), t + s.length), 0) - 16) < 0.02);
+  assert.deepEqual(planShots(clips, lines, 16, [], 'v'), planShots(clips, lines, 16, [], 'v'));
+  assert.throws(() => planShots([], lines, 16, [], 'v'), /no scenery clips/);
+
+  // The captions never overlap each other or a quote's card, and the last one stays a moment.
+  const w = (text: string, at: number) => ({ words: text.split(' ').map((x, i): [string, number, number] => [x, at + i * 0.3, at + i * 0.3 + 0.35]) });
+  const times = [...captions([w('one two three four five', 0), { ...w('a quote', 3), quote: { citation: 'x' } }, w('the end.', 5)], 8).matchAll(/Dialogue: 0,0:00:([\d.]+),0:00:([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.deepEqual(times, [[0, 0.9], [0.9, 2.75], [5, 6.85]]);
+
+  const item = (file: string, at: number, len: number) => ({ file, at, in: 0, len, fileLen: len + 30 });
+  const xml = projectXml(
+    { title: 'A & B', made: 'j', total: 300, voice: item('voice.flac', 0, 300), shots: [item('shot 1.mp4', 0, 150), item('shot 2.mp4', 150, 150)], cards: [item('card 1.mov', 60, 90)], captions: '' },
+    { folder: '/v', media: '/v/media', name: 'A & B', project: '/v/a.kdenlive' },
+  );
+  assert.ok(!xml.includes('A & B'));
+  for (const f of ['voice.flac', 'shot 1.mp4', 'shot 2.mp4', 'card 1.mov']) assert.ok(xml.includes(f), f);
+
+  const page = (await call<{ id: string; slug: string }[]>('GET', '/api/pages')).json.find((p) => p.slug === 'gentle-return')!;
+  const v = await call<V>('POST', '/api/videos', { pageId: page.id, title: 'No parts', plan: 'film', go: false });
+  assert.equal((await call('GET', `/api/videos/${v.json.id}/kdenlive`)).status, 409);
+  assert.ok((await call('GET', `/api/videos/${v.json.id}/kdenlive/..%2F..%2Fscript.md`)).status >= 400);
+  assert.equal((await call('PUT', '/api/gr/scenery?tags=', Buffer.from('x'), { 'content-type': 'application/octet-stream' })).status, 400);
 });
 
 test('the board: ideas, series and planned days; Claude starting ends the plan', async () => {
