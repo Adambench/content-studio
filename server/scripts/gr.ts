@@ -7,8 +7,9 @@
 //   npm run gr -- find <words…> [--all] hadith that say these words, ṣaḥīḥ and ḥasan only (--all: weak ones too)
 //   npm run gr -- check <file>          check a file of scripts (every quote against the copies), saving nothing
 //   npm run gr -- add <file>            a card for each script in the file, Ready to film, with its sources in Notes
-//   npm run gr -- make <card> [--render|--no-render]   a Kdenlive project from the card's voice recording (--render: the app renders it instead; the app also does it
-//                                       by itself once a recording is transcribed)
+//   npm run gr -- make <card> [--here]  the card's video again, from its voice recording: the running app makes it (on the
+//                                       home PC when it's on); --here: this terminal does. The app also makes it by
+//                                       itself once a recording is transcribed
 //   npm run gr -- scenery               the scenery library; `scenery add <file|folder> "<what it shows>"` adds my own
 //   npm run gr -- pexels <key>          a free Pexels API key (pexels.com/api), for stock scenery with nobody in it
 // <card> is an id, an id prefix or words of the title.
@@ -21,7 +22,8 @@ import { lookupHadith, searchHadith } from '../src/islamic/hadith';
 import { lookupAyat, TRANSLATION } from '../src/islamic/quran';
 import { addScenery, listScenery, pexelsKey } from '../src/islamic/scenery';
 import { checkScript, withSources } from '../src/islamic/script';
-import { makeForEditing, makeFromVoice, voiceOf } from '../src/islamic/voice-video';
+import { makeForEditing, voiceOf } from '../src/islamic/voice-video';
+import { enqueue } from '../src/jobs/queue';
 import { lessonsText } from '../src/knowledge/lessons';
 import { setSetting } from '../src/lib/settings';
 import { createPiece, getPiece, updateWorking } from '../src/services/pieces';
@@ -62,7 +64,9 @@ const HOW = `How to write (one file for the week, then \`npm run gr -- add <file
   > [94:5-6] <the meaning exactly as \`gr ayah 94:5-6\` prints it>
   > [Bukhari 6416] <the Prophet's ﷺ words exactly as \`gr hadith\` / \`gr find\` print them (the narrator left out)>
   Notes:
-  Scenery: night sky, desert dunes, ocean waves   (what plays behind, in turn; nobody in it)
+  Drawings: no door, no moon                      (optional; "none" leaves every drawing out)
+  Look: scenery                                   (optional: clips behind the words, in a Kdenlive project, instead of ink)
+  Scenery: night sky, desert dunes, ocean waves   (with Look: scenery; what plays behind, in turn; nobody in it)
   <anything else for me>
   Caption:
   <the Instagram caption: a line that makes them stop, the lesson in a sentence or two; the sources are added>
@@ -70,8 +74,11 @@ const HOW = `How to write (one file for the week, then \`npm run gr -- add <file
 Each script teaches one clear thing. It opens with a hook taken from the source itself (a question, or a surprising
 true fact), gives the story or the meaning, and ends with one thing to do today. Quote only from the copies (the check
 refuses anything else), never a ruling or a contested matter, no Arabic typed by hand (the ayah card shows it).
-I record my voice; the app makes the video by itself (retakes cut, the ayah and hadith cards on the lines that quote
-them, scenery behind). Sources go into Notes for me to tick on quran.com / sunnah.com before posting.`;
+I record my voice; the app makes the video by itself (retakes cut, then ink on paper: my words written as I say them,
+ayat and hadith in a gold frame with the source, "33 times" counted in dots, and a small drawing when a line names a
+thing it can draw: mill, mosque, door, house, moon, sun, tents, lantern, book, palm, tree, seed, mountain, waves, boat,
+cup, bread, rain, road, mat, coins, letter, phone, clock, key, heart, wall). Plain concrete words make better videos.
+Sources go into Notes for me to tick on quran.com / sunnah.com before posting.`;
 
 function brief() {
   const ws = page();
@@ -251,7 +258,14 @@ switch (cmd) {
     break;
   case 'make': {
     const p = card(args.join(' '));
-    const made = flags.has('--render') || flags.has('--no-render') ? { ...(await makeFromVoice(p.id, { render: !flags.has('--no-render') })), project: null } : await makeForEditing(p.id);
+    // The running app has the home PC connected; a job waits for it when it's closed.
+    if (!flags.has('--here')) {
+      if (!voiceOf(p.id)) throw new Error('There is no voice recording on this card yet.');
+      enqueue('islamic.make', { pieceId: p.id }, { maxAttempts: 1 });
+      console.log(`${p.title}: the app is making it (if the app is closed, it starts when you open it). It lands in Review.`);
+      break;
+    }
+    const made = await makeForEditing(p.id);
     console.log(`${getPiece(p.id).title}: v${made.version}, ${made.seconds} s${made.project ? `, Kdenlive project: ${made.project}` : ''}${made.renderQueued ? ', rendering (the app renders it)' : ''}${made.notes.map((n) => `\n  · ${n}`).join('')}`);
     break;
   }

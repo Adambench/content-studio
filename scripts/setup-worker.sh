@@ -12,19 +12,21 @@
 # Usage, from a checkout of this repository on the home PC (Node 22+, Python 3, FFmpeg, the NVIDIA driver; for image
 # and video also git, cmake and a C++ compiler, and the CUDA toolkit for the GPU build):
 #   scripts/setup-worker.sh --server https://laptop.tailnet.ts.net --code XXXX-XXXX-XXXX [--name "Desktop 1070"]
-#                           [--with render,llm,image,video,voice] [--llm-model qwen3-vl:30b-a3b-instruct]
+#                           [--with render,llm,image,video,voice] [--llm-model qwen3-vl:30b-a3b-instruct] [--no-python]
+# --no-python leaves the Python tools out (no Python needed, ~0.5 GB in all): with --with render, a PC that only draws videos.
 # The address and the code come from Settings → Compute on the laptop. Run it again to update or to add more --with.
 # Suggested split: the GTX 1070 PC --with render,llm,video,voice; the GTX 1050 Ti PC --with render,image (both render:
 # two videos at once). A later run without --with render keeps the renderer and updates it.
 set -euo pipefail
 
-SERVER="" CODE="" NAME="$(hostname)" WITH="" LLM_MODEL="qwen3-vl:30b-a3b-instruct"
+SERVER="" CODE="" NAME="$(hostname)" WITH="" PYTHON=1 LLM_MODEL="qwen3-vl:30b-a3b-instruct"
 while [ $# -gt 0 ]; do
   case "$1" in
     --server) SERVER="$2"; shift 2 ;;
     --code) CODE="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --with) WITH="$2"; shift 2 ;;
+    --no-python) PYTHON=0; shift ;;
     --llm-model) LLM_MODEL="$2"; shift 2 ;;
     *) echo "Unknown option: $1"; exit 1 ;;
   esac
@@ -41,7 +43,7 @@ OLLAMA_VERSION="${CS_OLLAMA_VERSION:-0.40.6}"
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 isn't installed: $2"; exit 1; }; }
 need node "install Node 22 or newer"
-need python3 "install Python 3 (with venv)"
+[ "$PYTHON" = 0 ] || need python3 "install Python 3 (with venv)"
 need ffmpeg "install FFmpeg"
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' || { echo "Node 22 or newer is needed."; exit 1; }
 if has image || has video; then
@@ -57,8 +59,12 @@ else
   echo "No NVIDIA GPU found: the tools will run on the CPU."
 fi
 
-echo "Installing the tools (a few GB, several minutes)…"
-bash "$REPO/server/scripts/setup-tools.sh" "$TOOLS"
+if [ "$PYTHON" = 1 ]; then
+  echo "Installing the tools (a few GB, several minutes)…"
+  bash "$REPO/server/scripts/setup-tools.sh" "$TOOLS"
+else
+  mkdir -p "$TOOLS"
+fi
 
 # Downloads one model file once (to a .part file first, so a cut download is never taken for a whole one).
 fetch() {
@@ -214,7 +220,7 @@ elif [ ! -f "$DATA/config.json" ]; then
 fi
 
 # The cuBLAS and cuDNN wheels' libraries, for faster-whisper's CUDA build.
-LIBS="$(find "$TOOLS/lib" -path '*nvidia/*/lib' -type d 2>/dev/null | tr '\n' ':')"
+LIBS="$( (find "$TOOLS/lib" -path '*nvidia/*/lib' -type d 2>/dev/null || true) | tr '\n' ':')"
 UNIT_DIR="$HOME/.config/systemd/user"
 mkdir -p "$UNIT_DIR"
 # A run without --with llm keeps the model server set up by an earlier one.
@@ -234,6 +240,7 @@ Environment=CS_WORKER_DIR=$DATA
 Environment=CS_WORKER_SCRIPTS=$DATA/bin/scripts
 Environment=LD_LIBRARY_PATH=${LIBS%:}
 Environment=HF_HOME=$TOOLS/hf
+Environment=PATH=$PATH
 $LLM_ENV
 ExecStart=$(command -v node) $DATA/bin/worker.mjs run
 Restart=always

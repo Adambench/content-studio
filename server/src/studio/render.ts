@@ -460,10 +460,6 @@ const drawingHere = new Set<string>();
 export const renderingHere = () => drawingHere.size > 0;
 
 /**
- * Draw the frames on a home PC: the project folder goes over as one tar, the finished video comes back to `output`.
- * False when no worker has the renderer, or its run failed (the caller renders here instead).
- */
-/**
  * How loud the edit's voice is as cut (LUFS): each clip with sound, and the voiceover, weighed by how long it plays.
  * The sounds are set against it (`soundLevel`); null when there's no voice to measure.
  */
@@ -483,7 +479,11 @@ async function voiceLoudness(spec: EditSpec, clips: ({ file: string; seconds: nu
   return 10 * Math.log10(parts.reduce((sum, p) => sum + p.seconds * 10 ** (p.lufs / 10), 0) / seconds);
 }
 
-async function renderRemote(dir: string, output: string, seconds: number, progress: (value: number, stage: string) => void, signal: AbortSignal) {
+/**
+ * Draw the frames on a home PC: the project folder goes over as one tar, the finished video comes back to `output`.
+ * False when no worker has the renderer, or its run failed (the caller renders here instead).
+ */
+export async function renderRemote(dir: string, output: string, seconds: number, progress: (value: number, stage: string) => void, signal: AbortSignal) {
   if (!workerFor('render')) return false;
   const tar = join(dir, 'project.tar');
   progress(0.3, 'Packing it for the home PC');

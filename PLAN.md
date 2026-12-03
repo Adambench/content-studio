@@ -1132,6 +1132,17 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
   by word. Making one takes about 3 minutes, nearly all of it drawing the cards. A spoken ﷺ ("sallallahu alayhi wa
   sallam") counts as the line it's in and shows as ﷺ. Tried on a copy of the data: project made, exported with Kdenlive's own
   engine, video back on the card in Review. Not tried: exporting from Kdenlive's window by hand.
+- **Ink on paper is the default look** (2026-12-02, after three sample looks; no model call). `islamic/ink.ts` and
+  `assets/ink/page.js` draw the script on one long sheet of paper, word by word as I say it: simple line drawings for
+  things the words name (a door, the moon, a hand mill), dots for a count, the ayah or hadith in a gold frame with its
+  source. The video goes to the card in **Review**; a Kdenlive project is still written beside it. Notes lines:
+  `Drawings: none` or `Drawings: no door, no moon`, and `Look: scenery` for clips behind the words in a Kdenlive project
+  (everything above about Kdenlive as the default is that look). The script's ﷺ is always written, also when Whisper
+  didn't hear the blessing. `gr make <card>` asks the running app; `--here` makes it in the terminal.
+- **The home server draws it**: `setup-worker.sh --with render --no-python` (ai-server's Python can't make
+  environments; the renderer needs none). A 38 s video: 84 s on ai-server, 3 min 19 s on the laptop, which still draws it
+  when the server can't. Tried with a test app through an ssh tunnel: picture and words matched at 15 checked moments.
+  Not tried: the real app's address, a real voice memo, a script longer than a minute.
 - **Scenery** (`islamic/scenery.ts`, asset type `scenery`): my own clips (`gr scenery add`), then Pexels when a key is
   set (`gr pexels <key>`): portrait, at least 6 s, sound removed, never one whose page name suggests a person, and with
   the clip tools installed never one where the face scan finds a face. The Notes line `Scenery: night sky, desert
@@ -1150,6 +1161,9 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
 
 ### Waiting on me
 
+- Pair ai-server with the app: Settings → Compute shows the address and code; then on ai-server
+  `bash scripts/setup-worker.sh --server <address> --code <code> --name ai-server --with render --no-python`
+  (in `~/content-studio-worker`; the renderer is installed there already).
 - Gentle Return: get a free Pexels API key (pexels.com/api) and give it to the app (`npm run gr -- pexels <key>`), or
   add my own scenery clips (`npm run gr -- scenery add <folder> "<what they show>"`).
 - Gentle Return: record the first voice memo from a card's script and share it to the card; watch what the app makes.

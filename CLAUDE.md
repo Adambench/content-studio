@@ -61,7 +61,8 @@ section you need.
   approves, rejects or submits: those need the user's click. Never give Claude a publish tool. Footage landing on a
   card doesn't start an edit: I tell Claude Code. The one exception: a voice recording on a Gentle Return card, once
   transcribed, makes its video by itself (`islamic/voice-video.ts`: the script's last full take of each sentence, the
-  cleaned voice, captions spelled as the script, the ayah/hadith cards while I read them, scenery behind; no model)
+  cleaned voice, the words spelled as the script; no model). The look is ink on paper (`islamic/ink.ts`,
+  `assets/ink/page.js`): finished, in Review. `Look: scenery` in Notes: captions, the ayah/hadith cards and scenery
   as a Kdenlive project (`islamic/kdenlive.ts`, `~/Videos/Content Studio/<card>/`; never write over a project; the cards are
   videos, crossfades and camera moves are Kdenlive's own mixes and Transform effect): I
   finish it there (*Open in Kdenlive* on the card, laptop), and a video exported into that folder becomes the card's
@@ -73,6 +74,7 @@ section you need.
   picker/maker, framing, a template), change that code as well, so the next video can't make it.
 - Renders draw their frames on a home PC that has `render` (`setup-worker.sh --with render`): the laptop cuts and
   grades the footage, sends the project as a tar (`renderRemote`), and renders itself when no worker has it or fails.
+  `--no-python` sets up a PC that only renders.
 - Skills: `.claude/skills` loads as the `studio-skills` plugin for the in-app agent (`claude/plugin.ts`, allow-list
   `CHAT_SKILLS`); skills I install from the Toolbox go to `<data>/skills-added` (plugin `studio-added`) or
   `~/.claude/skills` (Claude Code only), never with sound or video files; the agent's Read is held to the plugin
@@ -140,7 +142,7 @@ section you need.
   <words>` (ṣaḥīḥ/ḥasan hadith that say them); a week of scripts in one file, `check <file>` then `add <file>` (cards
   in Ready to film, sources to tick in Notes; quote lines are `> [94:5-6] …` and `> [Bukhari 6416] …`, `Scenery:` in
   Notes picks what plays behind, `Caption:`/`Hashtags:` the post text; Approve waits for each source ticked `- [x]`);
-  `make <card>` (its Kdenlive project from the voice now; `--render`: the app renders it); `scenery [add <file|folder> "<tags>"]`;
+  `make <card>` (its video from the voice now, by the running app; `--here`: in this terminal); `scenery [add <file|folder> "<tags>"]`;
   `pexels <key>`. Write the week in one session: read the brief once, look sources up, write the file, add it.
 - `npm run db:generate -w server` after editing `server/src/db/schema.ts` (migrations run on startup). drizzle-kit
   drops `ON DELETE` from foreign keys it adds with `ALTER TABLE`: check the SQL.

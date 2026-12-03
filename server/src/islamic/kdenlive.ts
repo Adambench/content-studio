@@ -263,7 +263,8 @@ export async function exportProject(pieceId: string, edit: { editId: string; ver
   const lengths = await Promise.all(cards.map(async (c) => Math.floor((await seconds(join(folder, c.file))) * FPS)));
   const cardItems: Item[] = cards.map((c, i) => ({ bin: add(c.file, 'avformat-novalidate', 2, lengths[i], { audio_index: -1, mute_on_pause: 1 }), at: fr(c.start), in: 0, len: Math.min(fr(c.end) - fr(c.start), lengths[i]) }));
   const voiceItems: Item[] = [{ bin: voiceBin, at: 0, in: 0, len: voiceBin.len }];
-  await writeFile(`${project}.ass`, await captionsFile(spec, spec.overlays.filter((o) => o.type === 'scene')));
+  // A picture that writes the words itself (ink on paper) has no captions: the whole of it counts as a card.
+  await writeFile(`${project}.ass`, await captionsFile(spec, spec.captions.enabled ? spec.overlays.filter((o) => o.type === 'scene') : [{ start: 0, end: Infinity }]));
 
   // ---- the project (Kdenlive's own format, generation 5) ----
   const producers = bins
@@ -401,7 +402,47 @@ export function watchExports() {
   }, 10_000).unref();
 }
 
-/** The exported video becomes the card's render (its sound levelled like any other), and the card waits in Review. */
+/** A finished video becomes the card's render (its sound levelled like any other), and the card waits in Review. */
+export async function saveFinished(piece: typeof schema.pieces.$inferSelect, path: string, made: { editId: string; versionId: string; versionNumber: number }, label: string) {
+  const info = await probe(path);
+  const mediaId = newId();
+  const dir = join(config.mediaDir, piece.workspaceId);
+  await mkdir(dir, { recursive: true });
+  const ext = extname(path).toLowerCase();
+  const fileName = `${mediaId}${ext}`;
+  const out = join(dir, fileName);
+  const levelled = ext === '.mp4' && info.hasAudio && (await normalizeLoudness(path, out, LOUDNESS_TARGET));
+  if (!levelled) await copyFile(path, out);
+  const title = piece.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Video';
+  db.insert(schema.media)
+    .values({
+      id: mediaId,
+      workspaceId: piece.workspaceId,
+      pieceId: piece.id,
+      kind: 'video',
+      source: 'render',
+      originalName: `${title} · ${label}${ext}`,
+      fileName,
+      mime: ext === '.webm' ? 'video/webm' : ext === '.mov' ? 'video/quicktime' : ext === '.mkv' ? 'video/x-matroska' : 'video/mp4',
+      size: (await stat(out)).size,
+      durationMs: info.durationMs,
+      width: info.width,
+      height: info.height,
+    })
+    .run();
+  enqueue('media.probe', { mediaId });
+  const renderId = newId();
+  db.insert(schema.renders)
+    .values({ id: renderId, workspaceId: piece.workspaceId, editId: made.editId, pieceId: piece.id, versionId: made.versionId, versionNumber: made.versionNumber, status: 'done', progress: 1, stage: 'Done', mediaId, durationMs: info.durationMs, finishedAt: now() })
+    .run();
+  if (['film', 'making', 'edit', 'fixing'].includes(piece.stage)) db.update(schema.pieces).set({ stage: 'review', updatedAt: now() }).where(eq(schema.pieces.id, piece.id)).run();
+  emit({ type: 'changed', entity: 'media', workspaceId: piece.workspaceId, id: mediaId });
+  emit({ type: 'changed', entity: 'renders', workspaceId: piece.workspaceId, id: renderId, pieceId: piece.id });
+  emit({ type: 'changed', entity: 'pieces', workspaceId: piece.workspaceId, id: piece.id });
+  await notify('Ready to watch', `“${piece.title}”`, `/c/${piece.id}`);
+}
+
+/** A video exported into the card's folder comes back to the card. */
 export async function importExportJob({ folder, file }: { folder: string; file: string }) {
   const path = join(folder, file);
   try {
@@ -412,44 +453,9 @@ export async function importExportJob({ folder, file }: { folder: string; file: 
     const piece = db.select().from(schema.pieces).where(eq(schema.pieces.id, meta.pieceId)).get();
     if (!made || !piece) return;
     const mtime = Math.round(statSync(path).mtimeMs);
-    const info = await probe(path);
-    const mediaId = newId();
-    const dir = join(config.mediaDir, piece.workspaceId);
-    await mkdir(dir, { recursive: true });
-    const ext = extname(file).toLowerCase();
-    const fileName = `${mediaId}${ext}`;
-    const out = join(dir, fileName);
-    const levelled = ext === '.mp4' && info.hasAudio && (await normalizeLoudness(path, out, LOUDNESS_TARGET));
-    if (!levelled) await copyFile(path, out);
-    const title = piece.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'Video';
-    db.insert(schema.media)
-      .values({
-        id: mediaId,
-        workspaceId: piece.workspaceId,
-        pieceId: piece.id,
-        kind: 'video',
-        source: 'render',
-        originalName: `${title} · Kdenlive${ext}`,
-        fileName,
-        mime: ext === '.webm' ? 'video/webm' : ext === '.mov' ? 'video/quicktime' : ext === '.mkv' ? 'video/x-matroska' : 'video/mp4',
-        size: (await stat(out)).size,
-        durationMs: info.durationMs,
-        width: info.width,
-        height: info.height,
-      })
-      .run();
-    enqueue('media.probe', { mediaId });
-    const renderId = newId();
-    db.insert(schema.renders)
-      .values({ id: renderId, workspaceId: piece.workspaceId, editId: made.editId, pieceId: piece.id, versionId: made.versionId, versionNumber: made.versionNumber, status: 'done', progress: 1, stage: 'Done', mediaId, durationMs: info.durationMs, finishedAt: now() })
-      .run();
+    await saveFinished(piece, path, made, 'Kdenlive');
     meta.imported.push(`${file}:${mtime}`);
     writeMeta(folder, meta);
-    if (['film', 'making', 'edit', 'fixing'].includes(piece.stage)) db.update(schema.pieces).set({ stage: 'review', updatedAt: now() }).where(eq(schema.pieces.id, piece.id)).run();
-    emit({ type: 'changed', entity: 'media', workspaceId: piece.workspaceId, id: mediaId });
-    emit({ type: 'changed', entity: 'renders', workspaceId: piece.workspaceId, id: renderId, pieceId: piece.id });
-    emit({ type: 'changed', entity: 'pieces', workspaceId: piece.workspaceId, id: piece.id });
-    await notify('Ready to watch', `“${piece.title}”`, `/c/${piece.id}`);
   } finally {
     queued.delete(path);
   }

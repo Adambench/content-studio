@@ -17,7 +17,7 @@ import {
 } from '../../../shared/edit';
 import { MOTION_SCALE, type ClipMotion } from '../../../shared/looks';
 import type { SpeakerScan } from './reframe';
-import { ARABIC_FONT, BUNDLED_FONTS, type FontSubset } from '../../../shared/fonts';
+import { ARABIC_FONT, BUNDLED_FONTS, type FontSubset, type StudioFont } from '../../../shared/fonts';
 import { captionCss, captionHtml, CAPTION_STYLE, captionTweens } from './captions';
 import { animateIn, filterCss, lookStyle, motionState, motionStyle, motionTweens, splitChars, textureLayers } from './motion';
 import { LEAK_LAYER, OUTGOING_ON_TOP, transitionTweens, WHITE_LAYER } from './transitions';
@@ -78,6 +78,8 @@ const LATIN = 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U
 const LATIN_EXT = 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF';
 const ARABIC = 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC';
 const RANGES: Record<FontSubset, string> = { latin: LATIN, 'latin-ext': LATIN_EXT, arabic: ARABIC };
+/** The characters a bundled font's file is for. */
+export const fontRange = (f: StudioFont, i: number) => RANGES[f.subsets?.[i] ?? (i === 0 ? 'latin' : 'latin-ext')];
 
 const VOICE_FX = {
   version: 1,
@@ -439,7 +441,7 @@ export function composeEdit(input: ComposeInput) {
   // ---------- page ----------
   const face = (family: string, weight: string, file: string, range: string) =>
     `@font-face { font-family: '${family}'; font-style: normal; font-weight: ${weight}; font-display: block; src: url(${input.fontUrl(file)}) format('woff2'); unicode-range: ${range}; }`;
-  const fontFaces = BUNDLED_FONTS.flatMap((f) => f.files.map((file, i) => face(f.family, f.weight, file, RANGES[f.subsets?.[i] ?? (i === 0 ? 'latin' : 'latin-ext')])));
+  const fontFaces = BUNDLED_FONTS.flatMap((f) => f.files.map((file, i) => face(f.family, f.weight, file, fontRange(f, i))));
   if (spec.captions.fontMediaId) fontFaces.push(`@font-face { font-family: 'Brand'; font-display: block; src: url(${input.fileUrl(spec.captions.fontMediaId)}); }`);
 
   const html = `<!doctype html>

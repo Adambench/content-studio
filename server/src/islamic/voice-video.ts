@@ -11,13 +11,14 @@ import { db, newId, schema } from '../db';
 import { requireBinary } from '../lib/bin';
 import { badRequest } from '../lib/http';
 import { emit } from '../lib/events';
-import { adoptFile, mediaPath, readTranscript, type MediaRow } from '../services/media';
+import { adoptFile, getMedia, mediaPath, readTranscript, type MediaRow } from '../services/media';
 import { getPiece, getWorkspace, updateWorking } from '../services/pieces';
 import { createEdit, findEditForPiece, saveEditVersion, startingSpec } from '../studio/edits';
 import { enqueue } from '../jobs/queue';
 import { queueRender } from '../studio/render';
 import { quietSoundOf } from '../studio/room-noise';
-import { exportProject, kdenliveCommand } from './kdenlive';
+import { drawInk, joinVoice, lookOf, skippedDrawings, type InkUnit } from './ink';
+import { exportProject, kdenliveCommand, saveFinished } from './kdenlive';
 import { DEFAULT_SCENERY, pickScenery } from './scenery';
 import { checkQuote, parseScript, withSources, wordsOf, type ScriptUnit } from './script';
 
@@ -25,9 +26,10 @@ import { checkQuote, parseScript, withSources, wordsOf, type ScriptUnit } from '
 // what I said. Each sentence of the script is found in the recording and its last full take kept (a line I stumbled
 // on and said again keeps the second); the rest goes, and the pauses between sentences are kept calm and even. The
 // cleaned voice becomes the narration, its words spelled as the script spells them for the captions; an ayah or a
-// hadith I quote shows on its card while I read it; calm scenery with nobody in it plays behind, a new clip every
-// few seconds on a sentence's end. Then it's written out as a
-// Kdenlive project (kdenlive.ts); without Kdenlive, the app renders it.
+// hadith I quote shows while I read it. The picture is ink on paper (ink.ts): finished, it goes to Review, with a
+// Kdenlive project beside it. "Look: scenery" in the Notes keeps the earlier look: calm scenery with nobody in it, a
+// new clip every few seconds on a sentence's end, the quotes on cards, written out as a Kdenlive project to finish
+// there (kdenlive.ts); without Kdenlive, the app renders it.
 
 const execFile = promisify(execFileCb);
 const r3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -197,7 +199,7 @@ export function sceneryWishes(notes: string) {
   return m ? m[1].split(/[,;·]/).map((s) => s.trim().toLowerCase()).filter(Boolean) : [];
 }
 
-export type MadeVideo = { editId: string; version: number; seconds: number; notes: string[]; renderQueued: boolean };
+export type MadeVideo = { editId: string; version: number; seconds: number; notes: string[]; renderQueued: boolean; finished?: boolean };
 
 /** The card's video, made from my voice recording and its script; queued to render unless `render` is false. */
 export async function makeFromVoice(pieceId: string, opts: { render?: boolean } = {}): Promise<MadeVideo> {
@@ -328,6 +330,16 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
         for (let n = 0; n < said; n++) spelled.set(prevHi + 1 + n, '');
       }
     });
+    // The script's ﷺ is always written, also when Whisper didn't hear the blessing: then it joins the word before it.
+    for (const b of k.blessed) {
+      const before = pairs.filter(([ui]) => ui <= b).pop();
+      if (!before) continue;
+      const until = pairs.find(([ui]) => ui > b)?.[1] ?? e + 1;
+      const texts = Array.from({ length: until - before[1] }, (_, n) => spelled.get(before[1] + n) ?? '');
+      if (texts.some((t) => t.includes(BLESSING))) continue;
+      const last = before[1] + texts.findLastIndex(Boolean);
+      if (last >= before[1]) spelled.set(last, `${spelled.get(last)} ${BLESSING}`);
+    }
   });
   let at = 0;
   const unitTimes: { start: number; end: number }[] = kept.map(() => ({ start: Infinity, end: 0 }));
@@ -361,6 +373,8 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   const length = r3(voiceSeconds + 1.6);
 
   // The ayat and hadith I quote, on their cards while I read them.
+  const ink = lookOf(draft.notes) === 'ink';
+  const inkQuotes = new Map<number, InkUnit['quote']>();
   const overlays: EditOverlay[] = [];
   const sources = [];
   const quoted = kept.map((k, i) => ({ k, i })).filter(({ k }) => k.unit.quote);
@@ -368,11 +382,15 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
     const { k, i } = quoted[q];
     const checked = await checkQuote(k.unit.quote!, k.unit.text).catch((err) => ({ problem: err instanceof Error ? err.message : String(err) }) as Awaited<ReturnType<typeof checkQuote>>);
     if (checked.problem) {
-      notes.push(`${k.unit.quote!.ref}: ${checked.problem}; its card is left out`);
+      notes.push(`${k.unit.quote!.ref}: ${checked.problem}; ${ink ? 'its frame and source are' : 'its card is'} left out`);
       continue;
     }
     sources.push(checked);
     const preset = k.unit.quote!.kind;
+    if (ink) {
+      inkQuotes.set(i, { citation: checked.citation, ...(preset === 'ayah' && checked.arabic ? { arabic: checked.arabic } : {}) });
+      continue;
+    }
     const fill: SceneFill =
       preset === 'ayah'
         ? { text: checked.source, sub: checked.citation, items: [], arabic: checked.arabic }
@@ -389,44 +407,61 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
     overlays.push({ id: newEditId(), type: 'scene', start, end, hidesCaptions: true, ...sceneSpec });
   }
 
-  // Scenery: a new clip every few seconds, cut where a sentence ends (never inside a card, where it's hidden anyway).
-  const cuts: number[] = [];
-  let last = 0;
-  kept.forEach((_, i) => {
-    const end = unitTimes[i].end + (unitTimes[i + 1] ? (unitTimes[i + 1].start - unitTimes[i].end) / 2 : 0);
-    const inCard = overlays.some((o) => end > o.start && end < o.end);
-    if (unitTimes[i + 1] && end - last >= 4 && !inCard) {
-      cuts.push(r3(end));
-      last = end;
-    }
-  });
-  // A short last shot joins the one before it.
-  if (cuts.length && length - cuts[cuts.length - 1] < 3) cuts.pop();
-  const bounds = [0, ...cuts, length];
-  const wishes = sceneryWishes(draft.notes);
-  const list = wishes.length ? wishes : DEFAULT_SCENERY;
-  const offset = wishes.length ? 0 : [...pieceId].reduce((h, c) => h + c.charCodeAt(0), 0) % list.length;
-  const shots = bounds.slice(1).map((b, i) => ({ start: bounds[i], len: r3(b - bounds[i]), wish: list[(i + offset) % list.length] }));
-  const { next, notes: sceneryNotes } = await pickScenery(ws.id, shots.map((s) => s.wish), pieceId);
-  notes.push(...sceneryNotes);
-  const MOVES: EditClip['motion'][] = ['push-in', 'drift', 'pull-out', 'drift'];
   const clips: EditClip[] = [];
-  shots.forEach((shot, i) => {
-    // A clip long enough starts somewhere in its middle; one too short is followed by another, never itself again.
-    let remaining = shot.len;
-    while (remaining > 0.05) {
-      const m = next(shot.wish, remaining);
-      const dur = (m.durationMs ?? 20000) / 1000;
-      const from = dur > remaining + 1 ? r3((((i * 7919 + clips.length * 31 + 13) % 100) / 100) * (dur - remaining - 0.5)) : 0;
-      const take = r3(Math.min(remaining, dur - from));
-      clips.push({ id: newEditId(), mediaId: m.id, in: from, out: r3(from + take), focusX: 0.5, focusY: 0.5, zoom: 1, fit: 'fill', volume: 0, transition: clips.length ? { type: 'fade', duration: 0.8, sound: false } : null, motion: MOVES[clips.length % MOVES.length], filter: null });
-      remaining = r3(remaining - take);
+  if (!ink) {
+    // Scenery: a new clip every few seconds, cut where a sentence ends (never inside a card, where it's hidden anyway).
+    const cuts: number[] = [];
+    let last = 0;
+    kept.forEach((_, i) => {
+      const end = unitTimes[i].end + (unitTimes[i + 1] ? (unitTimes[i + 1].start - unitTimes[i].end) / 2 : 0);
+      const inCard = overlays.some((o) => end > o.start && end < o.end);
+      if (unitTimes[i + 1] && end - last >= 4 && !inCard) {
+        cuts.push(r3(end));
+        last = end;
+      }
+    });
+    // A short last shot joins the one before it.
+    if (cuts.length && length - cuts[cuts.length - 1] < 3) cuts.pop();
+    const bounds = [0, ...cuts, length];
+    const wishes = sceneryWishes(draft.notes);
+    const list = wishes.length ? wishes : DEFAULT_SCENERY;
+    const offset = wishes.length ? 0 : [...pieceId].reduce((h, c) => h + c.charCodeAt(0), 0) % list.length;
+    const shots = bounds.slice(1).map((b, i) => ({ start: bounds[i], len: r3(b - bounds[i]), wish: list[(i + offset) % list.length] }));
+    const { next, notes: sceneryNotes } = await pickScenery(ws.id, shots.map((s) => s.wish), pieceId);
+    notes.push(...sceneryNotes);
+    const MOVES: EditClip['motion'][] = ['push-in', 'drift', 'pull-out', 'drift'];
+    shots.forEach((shot, i) => {
+      // A clip long enough starts somewhere in its middle; one too short is followed by another, never itself again.
+      let remaining = shot.len;
+      while (remaining > 0.05) {
+        const m = next(shot.wish, remaining);
+        const dur = (m.durationMs ?? 20000) / 1000;
+        const from = dur > remaining + 1 ? r3((((i * 7919 + clips.length * 31 + 13) % 100) / 100) * (dur - remaining - 0.5)) : 0;
+        const take = r3(Math.min(remaining, dur - from));
+        clips.push({ id: newEditId(), mediaId: m.id, in: from, out: r3(from + take), focusX: 0.5, focusY: 0.5, zoom: 1, fit: 'fill', volume: 0, transition: clips.length ? { type: 'fade', duration: 0.8, sound: false } : null, motion: MOVES[clips.length % MOVES.length], filter: null });
+        remaining = r3(remaining - take);
+      }
+    });
+  } else {
+    // The sheet that writes my words: one picture as long as the video. Silent here; the voice is the narration.
+    const inkUnits: InkUnit[] = kept.flatMap((_, i) => {
+      const seg = segments.find((x) => x.start === unitTimes[i].start);
+      return seg?.words?.length ? [{ words: seg.words.map((w) => [w.word.trim(), w.start, w.end] as [string, number, number]), quote: inkQuotes.get(i) }] : [];
+    });
+    const picture = join(config.tmpDir, `${newId()}.mp4`);
+    try {
+      await drawInk({ units: inkUnits, duration: length, skip: skippedDrawings(draft.notes) }, picture);
+      const m = await adoptFile(ws.id, picture, 'Ink on paper.mp4', 'video/mp4', { pieceId, source: 'generated' });
+      clips.push({ id: newEditId(), mediaId: m.id, in: 0, out: length, focusX: 0.5, focusY: 0.5, zoom: 1, fit: 'fill', volume: 0, transition: null, motion: 'none', filter: null });
+    } catch (err) {
+      await rm(picture, { force: true });
+      throw err;
     }
-  });
+  }
 
   spec.clips = clips;
   spec.overlays = overlays;
-  spec.captions = { ...spec.captions, enabled: true };
+  spec.captions = { ...spec.captions, enabled: !ink };
   spec.audio = { ...spec.audio, voiceover: { mediaId: clean.id, volume: 1 }, voiceVolume: 1, enhanceVoice: false, normalize: true, sfx: [], autoSfx: false, denoise: false };
   if (!ws.editTemplate) spec.captions = { ...spec.captions, preset: 'subtitle', color: '#F3EAD3', highlight: '#D4AF37', maxWords: 6, uppercase: false, position: 0.7, size: 1.3 };
 
@@ -440,7 +475,16 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   }
 
   let renderQueued = false;
-  if (opts.render !== false) {
+  if (ink) {
+    // Nothing is left to draw: the picture and the voice together are the video.
+    const whole = join(config.tmpDir, `${newId()}.mp4`);
+    try {
+      await joinVoice(requireBinary('ffmpeg'), mediaPath(getMedia(clips[0].mediaId)), mediaPath(clean), whole);
+      await saveFinished(getPiece(pieceId), whole, { editId: edit.id, versionId: version.id, versionNumber: version.number }, `v${version.number}`);
+    } finally {
+      await rm(whole, { force: true });
+    }
+  } else if (opts.render !== false) {
     try {
       queueRender(edit.id, 'claude');
       renderQueued = true;
@@ -449,7 +493,7 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
     }
   }
   emit({ type: 'changed', entity: 'pieces', workspaceId: ws.id, id: pieceId });
-  return { editId: edit.id, version: version.number, seconds: length, notes, renderQueued };
+  return { editId: edit.id, version: version.number, seconds: length, notes, renderQueued, finished: ink };
 }
 
 /**
@@ -471,11 +515,14 @@ export async function makeForEditing(pieceId: string): Promise<MadeVideo & { pro
   const made = await makeFromVoice(pieceId, { render: false });
   try {
     const project = await exportProject(pieceId, made);
+    // An ink video is finished and in Review already; the project is there if I want to change something.
+    if (made.finished) return { ...made, project };
     db.update(schema.pieces).set({ stage: 'edit' }).where(eq(schema.pieces.id, pieceId)).run();
     emit({ type: 'changed', entity: 'pieces', workspaceId: getPiece(pieceId).workspaceId, id: pieceId });
     return { ...made, project };
   } catch (err) {
     console.error('[kdenlive] could not write the project', err);
+    if (made.finished) return { ...made, project: null };
     queueRender(made.editId, 'claude');
     return { ...made, renderQueued: true, notes: [...made.notes, `No Kdenlive project (${err instanceof Error ? err.message : String(err)}), so the app renders it`], project: null };
   }
@@ -484,7 +531,7 @@ export async function makeForEditing(pieceId: string): Promise<MadeVideo & { pro
 export async function makeVoiceJob({ pieceId }: { pieceId: string }) {
   const made = await makeForEditing(pieceId);
   const piece = getPiece(pieceId);
-  const ready = made.project ? `“${piece.title}” is ready to open in Kdenlive` : `Made “${piece.title}” from the voice`;
+  const ready = made.finished ? `“${piece.title}” is ready to watch` : made.project ? `“${piece.title}” is ready to open in Kdenlive` : `Made “${piece.title}” from the voice`;
   emit({ type: 'job', jobType: 'islamic.make', status: 'done', workspaceId: piece.workspaceId, message: `${ready}${made.notes.length ? `: ${made.notes.join('; ')}` : ''}` });
 }
 

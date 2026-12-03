@@ -75,7 +75,12 @@ type Probe = { gpu: string; cuda: boolean; whisper: boolean; demucs: boolean; ma
 /** What this machine can run: the self-test script, run once at start. */
 async function capabilities(): Promise<{ tools: ComputeTool[]; gpu: string; speed: WorkerReport['speed'] }> {
   const m = machine();
-  if (!existsSync(m.toolsPython)) throw new Error(`The tools aren't installed (no ${m.toolsPython}): run scripts/setup-worker.sh.`);
+  const draws = existsSync(join(m.renderDir, 'render.mjs')) && existsSync(join(m.renderDir, '.ready'));
+  if (!existsSync(m.toolsPython)) {
+    // Set up with --no-python: it only draws renders.
+    if (draws) return { tools: ['render'], gpu: '', speed: { matteMsPerFrame: null, cuda: false } };
+    throw new Error(`The tools aren't installed (no ${m.toolsPython}): run scripts/setup-worker.sh.`);
+  }
   const { bin, args } = commandFor('probe', {}, {}, m);
   const { stdout } = await run(bin, args, { timeout: 120_000 });
   const p = JSON.parse(stdout.trim().split('\n').pop() ?? '{}') as Probe;
@@ -84,7 +89,7 @@ async function capabilities(): Promise<{ tools: ComputeTool[]; gpu: string; spee
   if (p.demucs) tools.push('separate');
   if (p.matte && existsSync(m.matteModel)) tools.push('matte');
   if (p.speakers && existsSync(m.yunetModel)) tools.push('speakers');
-  if (existsSync(join(m.renderDir, 'render.mjs')) && existsSync(join(m.renderDir, '.ready'))) tools.push('render');
+  if (draws) tools.push('render');
   return { tools, gpu: p.gpu || '', speed: { matteMsPerFrame: p.matteMsPerFrame, cuda: p.cuda } };
 }
 
