@@ -44,7 +44,9 @@ type Meta = {
 };
 
 /** Where the projects live: with my videos, or inside the data folder when it's moved (tests). */
-const root = () => (process.env.CONTENT_STUDIO_DATA_DIR ? join(config.dataDir, 'kdenlive') : join(homedir(), 'Videos', 'Content Studio'));
+// (The desktop app always sets CONTENT_STUDIO_DATA_DIR, so the folder itself is compared.)
+const usualData = () => join(process.env.XDG_DATA_HOME ?? join(homedir(), '.local/share'), 'content-studio');
+const root = () => (config.dataDir === usualData() ? join(homedir(), 'Videos', 'Content Studio') : join(config.dataDir, 'kdenlive'));
 
 /** How to start Kdenlive here, or null if it isn't installed. */
 export function kdenliveCommand(): string[] | null {
