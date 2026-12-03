@@ -6,8 +6,9 @@ import { PAGE_MODES, type Job, type PageMode } from '../../../shared/types.ts';
 import { all, get, run } from '../db/db.ts';
 import { enqueue, listJobs, markCancelled } from '../jobs/queue.ts';
 import { cancelJob } from '../jobs/runner.ts';
-import { HttpError } from '../lib/util.ts';
-import { onInputAdded } from './inputs.ts';
+import { isGentleReturn, madeFromVoice, queueVoice } from '../islamic/voice-video.ts';
+import { errorText, HttpError } from '../lib/util.ts';
+import { listInputs, onInputAdded } from './inputs.ts';
 import { markSent, openNotes, reopenSent } from './notes.ts';
 import { getPage } from './pages.ts';
 import { addThread, getThreadItem, updateThreadData } from './thread.ts';
@@ -56,6 +57,13 @@ export function sendMessage(videoId: string, input: unknown): Job {
 
 /** "Go" with nothing to say: the files are in, make it (or, in a page's setup, set the page up from them). */
 export function goNow(videoId: string): Job {
+  // Gentle Return: my voice is all it takes, and the server makes the video itself.
+  if (madeFromVoice(videoId)) {
+    const job = queueVoice(videoId);
+    addThread(videoId, 'you', 'Go');
+    return job;
+  }
+  if (isGentleReturn(videoId) && getVideo(videoId).kind !== 'carousel' && !listInputs(videoId).length) throw new HttpError(409, 'Record your voice and add it here first: the video is then made by itself');
   addThread(videoId, 'you', 'Go');
   return go(videoId, getVideo(videoId).kind === 'page' ? 'Go: set it up from what is in files/.' : 'Go: make it from what is in files/ (and the script, if there is one).');
 }
@@ -92,11 +100,11 @@ export function answer(videoId: string, input: unknown): Job {
 /** Stop Claude on this video: the running run ends (and says so itself), queued ones go. Sent notes reopen. */
 export function stop(videoId: string) {
   for (const j of listJobs({ videoId, active: true })) {
-    if (j.kind !== 'agent') continue;
+    if (j.kind !== 'agent' && j.kind !== 'voice') continue;
     const running = j.status === 'running';
     cancelJob(j.id);
     if (!running) {
-      reopenSent(videoId);
+      if (j.kind === 'agent') reopenSent(videoId);
       addThread(videoId, 'sys', 'Stopped');
     }
   }
@@ -117,6 +125,7 @@ function checkMakeAt(videoId: string) {
   if (have < v.make_at_inputs) return;
   run('UPDATE videos SET make_at_inputs = NULL, make_prompt = NULL WHERE id = ?', videoId);
   addThread(videoId, 'sys', 'Everything I sent is in');
+  if (!v.make_prompt && madeFromVoice(videoId)) return;
   go(videoId, v.make_prompt ?? 'Everything I shared from my phone is in files/. Make it.');
 }
 
@@ -154,3 +163,13 @@ export function startSetup(pageId: string, input: unknown) {
 }
 
 onInputAdded(checkMakeAt);
+
+/** A voice recording landing on a Gentle Return video with a script is all it takes: the server starts on it. */
+onInputAdded((videoId, input) => {
+  if (input.kind !== 'audio' || input.role !== 'voice' || !isGentleReturn(videoId)) return;
+  try {
+    queueVoice(videoId);
+  } catch (err) {
+    addThread(videoId, 'sys', errorText(err));
+  }
+});

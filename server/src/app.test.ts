@@ -20,6 +20,8 @@ const { saveVersion } = await import('./services/versions.ts');
 const { addThread } = await import('./services/thread.ts');
 const { refusal } = await import('./engine/guard.ts');
 const { get } = await import('./db/db.ts');
+const { planVoice } = await import('./islamic/takes.ts');
+const { quotes, withSources } = await import('./islamic/script.ts');
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
@@ -123,13 +125,72 @@ test('a video from the inbox: its folder, files, versions, notes, Fix and Approv
 });
 
 test('"Add & make": Claude starts once every shared file is in', async () => {
-  const page = await call<{ id: string }>('POST', '/api/pages', { name: 'Gentle Return' });
+  const page = await call<{ id: string }>('POST', '/api/pages', { name: 'Evening page' });
   const v = await call<V>('POST', '/api/videos', { pageId: page.json.id, title: 'Before you sleep' });
   await call('POST', `/api/videos/${v.json.id}/make-when-uploaded`, { count: 2 });
   await call('PUT', `/api/videos/${v.json.id}/inputs?name=voice.m4a&mime=audio/mp4`, Buffer.alloc(10, 1), { 'content-type': 'audio/mp4' });
   assert.equal((await call<Detail>('GET', `/api/videos/${v.json.id}`)).json.job, null);
   await call('PUT', `/api/videos/${v.json.id}/inputs?name=sky.jpg&mime=image/jpeg`, Buffer.alloc(10, 1), { 'content-type': 'image/jpeg' });
   assert.equal((await call<Detail>('GET', `/api/videos/${v.json.id}`)).json.job?.kind, 'agent');
+});
+
+test('Gentle Return: my voice makes the video without Claude, and Approve waits for the sources', async () => {
+  const page = await call<{ id: string; slug: string }>('POST', '/api/pages', { name: 'Gentle Return' });
+  assert.equal(page.json.slug, 'gentle-return');
+  const made = await call<V>('POST', '/api/videos', { pageId: page.json.id, title: 'Two steps', plan: 'film', go: false });
+  const id = made.json.id;
+  const jobs = () => call<Detail>('GET', `/api/videos/${id}`).then((d) => d.json);
+  const send = (name: string) => call('PUT', `/api/videos/${id}/inputs?name=${name}&mime=audio/mp4`, Buffer.from('not sound'), { 'content-type': 'audio/mp4' });
+
+  // Nothing sent: Go doesn't start Claude. A recording with no script: said in the thread, nothing started.
+  assert.equal((await call('POST', `/api/videos/${id}/go`, {})).status, 409);
+  await send('early.m4a');
+  assert.equal((await jobs()).job, null);
+  assert.match((await jobs()).thread.at(-1)!.text, /no script/);
+
+  await call('PUT', `/api/videos/${id}/script`, { text: 'Angry? Sit down.\n\n## Notes\n\nDrawings: none\n' });
+  await call('POST', `/api/videos/${id}/make-when-uploaded`, { count: 1 });
+  await send('voice.m4a');
+  const d = await jobs();
+  assert.equal(d.job?.kind, 'voice');
+  assert.equal(d.video.status, 'making');
+  assert.equal(get<{ c: number }>("SELECT COUNT(*) AS c FROM jobs WHERE video_id = ? AND kind = 'agent'", id)!.c, 0);
+  await call('POST', `/api/videos/${id}/stop`, {});
+  assert.equal((await jobs()).job, null);
+
+  // A source not ticked keeps Approve back.
+  const source = (x: string) => `Angry? Sit down.\n\n## Notes\n\nSources (check each one before posting):\n- [${x}] Abu Dawud 4782 (graded Sahih): https://sunnah.com/abudawud:4782\n`;
+  await call('PUT', `/api/videos/${id}/script`, { text: source(' ') });
+  const refused = await call<{ error: string }>('POST', `/api/videos/${id}/approve`, { n: 1 });
+  assert.equal(refused.status, 409);
+  assert.match(refused.json.error, /Abu Dawud 4782/);
+  await call('PUT', `/api/videos/${id}/script`, { text: source('x') });
+  assert.doesNotMatch((await call<{ error: string }>('POST', `/api/videos/${id}/approve`, { n: 1 })).json.error, /source/);
+});
+
+test('a recording against its script: the last full take of each line, spelled as the script', () => {
+  const said = 'the mill hurt her hands the mill hurt her hands every day she asked for a servent'.split(' ');
+  const words = said.map((word, i) => ({ word: ` ${word}`, start: i * 0.4 + (i > 4 ? 1 : 0), end: i * 0.4 + 0.3 + (i > 4 ? 1 : 0) }));
+  const plan = planVoice('The mill hurt her hands every day.\nShe asked for a servant.', { segments: [{ text: said.join(' '), words }] });
+  assert.equal(plan.lines.map((l) => l.words.map((w) => w[0]).join(' ')).join(' | '), 'The mill hurt her hands every day. | She asked for a servant.');
+  assert.equal(plan.stretches.length, 1);
+  assert.ok(plan.stretches[0]!.a > 2);
+  assert.match(plan.notes.join(), /5 words of retakes/);
+  // What I wrote under the list of sources stays there.
+  assert.match(withSources('Mine\n\nSources (check each one before posting):\n- [x] A: https://a\nBelow', [{ citation: 'A', url: 'https://a', grade: 'Sahih', quote: { kind: 'hadith', ref: 'A' } } as never]), /Mine[\s\S]*- \[x\] A[\s\S]*Below/);
+});
+
+test('a quote is the source word for word', () => {
+  const ayah = 'For indeed, with hardship [will be] ease. Indeed, with hardship [will be] ease.';
+  assert.ok(quotes('For indeed, with hardship will be ease. Indeed, with hardship will be ease.', ayah, true));
+  assert.ok(quotes('For indeed, with hardship ease. Indeed, with hardship ease.', ayah, true));
+  assert.ok(!quotes('For indeed, with sadness will be ease. Indeed, with hardship will be ease.', ayah, true));
+  assert.ok(!quotes('For indeed, with hardship will be ease.', ayah, true));
+  const hadith = `The Prophet (ﷺ) said, "Say 'Subhan Allah' thirty three times (before sleep), and do not forget it, for that is better."`;
+  assert.ok(quotes('Say SubhanAllah thirty-three times, and do not forget it', hadith, false));
+  assert.ok(quotes('Say SubhanAllah thirty-three times… for that is better.', hadith, false));
+  assert.ok(!quotes('Say SubhanAllah thirty-three times, and do forget it', hadith, false));
+  assert.ok(!quotes('for that is better… Say Subhan Allah', hadith, false));
 });
 
 test('the board: ideas, series and planned days; Claude starting ends the plan', async () => {

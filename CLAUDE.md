@@ -35,7 +35,10 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   (queue, runner with lanes: Claude runs one per video, GPU turns in `engine/gpu.ts`), `engine/` (`agent.ts` =
   Claude Code per video, `guard.ts` = its guard rails, `tools.ts` = the studio's MCP tools, `claude.ts` = login,
   usage, one-off answers, `render.ts` + `render-child.ts` = HyperFrames, `media.ts`), `http/` (`app.ts` auth,
-  `routes.ts`, `terminal.ts` = Claude Code in the browser, a video's Terminal tab, over a WebSocket).
+  `routes.ts`, `terminal.ts` = Claude Code in the browser, a video's Terminal tab, over a WebSocket), `islamic/`
+  (Gentle Return: the Qur'an copy `quran.ts`, the graded hadith copy `hadith.ts`, a script's quotes checked word for
+  word `script.ts`, the week's file `week.ts`, and the video from my voice: `voice-video.ts` = the `voice` job,
+  `takes.ts` = the last full take of each line, `room-noise.ts`, `ink.ts` + `assets/ink/page.js` = the drawing).
 - `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox, Board,
   Calendar, Series (`lib/plan.ts`, `PlanHeader`), video
   page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Brain, Server,
@@ -57,6 +60,11 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   creative choices and reviews. Background work waits while 5-hour usage ≥ 80 % or the week's ≥ 90 % (`waitForUsage`); pages set up in
   bulk (`cs setup … --later`) run one at a time, and Go (or any message) starts a held one now. What I press and wait
   on never waits (`now: true`).
+- **Gentle Return's videos are made without Claude**: a voice recording landing on a card that has a script (or Go, or
+  `cs gr make`) starts the `voice` job on ai-server: Whisper, my retakes cut, the voice cleaned, ink on paper drawn,
+  a version saved. The words on screen are the script's. Claude writes its scripts (`cs gr`), quoting every ayah and
+  hadith from the copies (never from memory; hadith only ṣaḥīḥ or ḥasan); one changed word and the quote is refused.
+  Approve waits for each source ticked `- [x]` in the script's notes. Carousels there, and Fix, still go to Claude.
 - **Claude never approves or publishes**: Approve is my click; there is no publishing code.
 - **Claude Code per video**: full shell, no approval prompts (my yes, 2026-11-24) inside `engine/guard.ts`: never
   sudo, Docker, Ollama, Open WebUI, systemd or the network; deletes only inside the video's folder (or /tmp, the
@@ -87,7 +95,8 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 - `npm run deploy` — push and restart on ai-server (the first time it runs `scripts/setup-server.sh` there)
 - `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `idea`, `plan`, `script`,
   `series` (cards before Claude starts), `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,
-  `thread`, `approve`, `posted`, `test-render`, `jobs`, `pair`, `runs` (what each Claude run cost), `todo`. `CS_SERVER` points it elsewhere (e.g. a test server).
+  `thread`, `approve`, `posted`, `test-render`, `jobs`, `pair`, `runs` (what each Claude run cost), `todo`, and `gr`
+  (Gentle Return: the brief, `ayah`, `hadith`, `find`, `check <file>`, `add <file>`, `make <video>`). `CS_SERVER` points it elsewhere (e.g. a test server).
 - `npm run android` — `cap sync` of the shell. APKs come from CI on a `v*` tag (bump the root `package.json`
   version). Never generate a new signing key.
 

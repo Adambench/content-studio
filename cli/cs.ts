@@ -34,6 +34,11 @@ const HELP = `cs — Content Studio from the terminal
   cs approve <video> <n> · cs posted <video>
   cs test-render <video> [--seconds 10] [--input <file id>] [--cpu]
   cs jobs [video] · cs cancel <job> · cs pair
+  cs gr                               Gentle Return: the brief (Hijri dates, series, what waits for my voice, how to write)
+  cs gr ayah <94:5-6> · cs gr hadith <Bukhari 6416> · cs gr find <words…> [--all]
+                                      the words to quote, from the app's copies (find: hadith that say these words)
+  cs gr check <file> · cs gr add <file>   a week of scripts: every quote checked, then a card to record for each
+  cs gr make <video>                  its video again, from its newest voice recording (no model call)
   cs runs [video]                     what each Claude run cost: turns, biggest context, weighted tokens, usage
   cs todo                             pipeline fixes the videos' Claude asked for (~/studio/pipeline-todo.md)
 
@@ -269,6 +274,27 @@ async function main() {
       }
       const job = await api<Job>(`/api/videos/${id}/test-render`, { body: { seconds: Number(opt.seconds ?? 10), inputId, gpu: !opt.cpu } });
       return follow(id, job, true);
+    }
+    case 'gr': {
+      const [sub, ...words] = rest;
+      const get = async (path: string) => console.log((await api<{ text: string }>(path)).text);
+      const q = `q=${encodeURIComponent(words.join(' '))}`;
+      if (!sub || sub === 'brief' || sub === 'help') return get('/api/gr/brief');
+      if (sub === 'ayah' || sub === 'hadith') return get(`/api/gr/${sub}?${q}`);
+      if (sub === 'find') return get(`/api/gr/find?${q}${all ? '&all=1' : ''}`);
+      if (sub === 'check' || sub === 'add') {
+        if (!words[0]) throw new Error(`Usage: cs gr ${sub} <file>`);
+        const r = await api<{ text: string; bad: number }>(`/api/gr/${sub}`, { body: { text: readFileSync(words[0], 'utf8') } });
+        console.log(r.text);
+        if (r.bad) process.exitCode = 1;
+        return;
+      }
+      if (sub === 'make') {
+        const id = await videoId(words.join(' '));
+        const job = await api<Job>(`/api/videos/${id}/make-from-voice`, { body: {} });
+        return wait ? follow(id, job, all) : console.log('The server is making it.');
+      }
+      throw new Error(`Unknown: cs gr ${sub}`);
     }
     case 'jobs': {
       const q = rest[0] ? `?videoId=${await videoId(rest[0])}` : '?active=1';

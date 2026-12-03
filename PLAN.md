@@ -313,9 +313,8 @@ Estimate for a real Make in that shape: 40–80 turns at 50–150 k, ~1.5–2.5 
 
 **P2 — Market engine** (collector, outliers, breakdowns, *What works now*, my own numbers) and **Write** on every page
 
-**P3 — UGC** · **P4 — Gentle Return faceless** (next, 2026-12-03: the maker on `main`,
-`server/src/islamic`, moves here: my voice in, the ink on paper video out, no model call, all on ai-server) (checked sources, stock with no people,
-ayah and hadith cards, ambience) · **P5 — Ecom carousels** (brand kit, layouts, product cut-outs and upscaling, copy; Qalam & Siwaak first: its kit,
+**P3 — UGC** · **P4 — Gentle Return faceless** (2026-12-03: the ink on paper maker is here, all on ai-server, no model call: CLAUDE.md
+*Rules that matter*; still to come: scenery as a Kdenlive project, from `main`'s `islamic/kdenlive.ts` and `scenery.ts`) · **P5 — Ecom carousels** (brand kit, layouts, product cut-outs and upscaling, copy; Qalam & Siwaak first: its kit,
 logo and product photos come from its repo, `Hero-Sphinx/Qalam-and-Siwaak`)
 · **P6 — Motion explainers** (Claude's HyperFrames scenes, registry blocks, the SFX library) · **P7 — Graded shots**
 (looks, shot matching, film finish)

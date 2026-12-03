@@ -11,6 +11,8 @@ import { chromeInstalled } from '../engine/render.ts';
 import { thumbPath } from '../jobs/kinds.ts';
 import { enqueue, getJob, listJobs } from '../jobs/queue.ts';
 import { cancelJob } from '../jobs/runner.ts';
+import { registerIslamic } from '../islamic/routes.ts';
+import { sourcesToCheck, whisperInstalled } from '../islamic/voice-video.ts';
 import { findBinary } from '../lib/proc.ts';
 import { HttpError, notFound, subscribe } from '../lib/util.ts';
 import { addLesson, brain, toggleLesson, writePageFile } from '../services/brain.ts';
@@ -27,7 +29,7 @@ import { approveVideo, createVideo, deleteVideo, ensureSetup, getVideo, listVide
 type P = { Params: { id: string } };
 
 export function videoDetail(id: string): VideoDetail {
-  const run = listJobs({ videoId: id, active: true }).find((j) => j.kind === 'agent') ?? null;
+  const run = listJobs({ videoId: id, active: true }).find((j) => j.kind === 'agent' || j.kind === 'voice') ?? null;
   return { video: getVideo(id), inputs: listInputs(id), versions: listVersions(id), notes: listNotes(id), thread: listThread(id), job: run };
 }
 
@@ -41,6 +43,8 @@ function sendFile(reply: FastifyReply, path: string | null, opts: { download?: s
 const downloadName = (videoId: string, n: number, ext: string) => `${getVideo(videoId).title.replace(/[^\p{L}\p{N} -]/gu, '').trim() || 'video'} v${n}${ext}`;
 
 export async function registerApi(app: FastifyInstance) {
+  registerIslamic(app);
+
   app.get('/api/health', async () => ({ ok: true, version: config.version }));
 
   app.get('/api/system', async (): Promise<SystemInfo & { usage: unknown }> => {
@@ -49,6 +53,7 @@ export async function registerApi(app: FastifyInstance) {
       { name: 'ffprobe', ok: !!findBinary('ffprobe'), detail: findBinary('ffprobe') ?? 'not installed' },
       { name: 'uv', ok: !!findBinary('uv'), detail: findBinary('uv') ?? 'not installed' },
       { name: 'chrome', ok: await chromeInstalled(), detail: 'Chrome headless shell for HyperFrames' },
+      { name: 'whisper', ok: whisperInstalled(), detail: 'Writes down my voice (Gentle Return)' },
     ];
     let diskFree: number | null = null;
     try {
@@ -130,7 +135,12 @@ export async function registerApi(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post<P>('/api/videos/:id/approve', async (req) => approveVideo(req.params.id, z.object({ n: z.number().int().min(1) }).parse(req.body).n));
+  app.post<P>('/api/videos/:id/approve', async (req) => {
+    const { n } = z.object({ n: z.number().int().min(1) }).parse(req.body);
+    const left = sourcesToCheck(req.params.id);
+    if (left.length) throw new HttpError(409, `Check ${left.length === 1 ? 'this source' : 'these sources'} first, then put an x in its box in the script’s notes: ${left.join(', ')}`);
+    return approveVideo(req.params.id, n);
+  });
   app.post<P>('/api/videos/:id/posted', async (req) => setPosted(req.params.id, z.object({ posted: z.boolean().default(true) }).parse(req.body ?? {}).posted));
 
   app.post<P>('/api/videos/:id/test-render', async (req) => {

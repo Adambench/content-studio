@@ -159,7 +159,7 @@ export type ThreadItem = {
   createdAt: number;
 };
 
-export const JOB_KINDS = ['agent', 'look', 'test-render'] as const;
+export const JOB_KINDS = ['agent', 'look', 'voice', 'test-render'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 export type JobStatus = 'queued' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
 

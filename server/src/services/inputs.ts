@@ -116,13 +116,14 @@ function addInput(videoId: string, id: string, name: string, mime: string, role:
   if (kind === 'video' || kind === 'audio' || kind === 'image') enqueue('look', { videoId, input: { inputId: id } });
   emit('input', id, videoId);
   emit('video', videoId, videoId);
-  for (const l of addedListeners) l(videoId);
-  return getInput(id);
+  const added = getInput(id);
+  for (const l of addedListeners) l(videoId, added);
+  return added;
 }
 
 /** Who wants to know a file landed ("Add & make" starts Claude once they're all in). */
-const addedListeners = new Set<(videoId: string) => void>();
-export const onInputAdded = (fn: (videoId: string) => void) => addedListeners.add(fn);
+const addedListeners = new Set<(videoId: string, input: Input) => void>();
+export const onInputAdded = (fn: (videoId: string, input: Input) => void) => addedListeners.add(fn);
 
 /** One request with the whole file as its body (the laptop's drop, the CLI). */
 export async function saveStream(videoId: string, body: Readable, name: string, mime: string, role: InputRole): Promise<Input> {

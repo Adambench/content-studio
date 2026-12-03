@@ -1,5 +1,5 @@
 // Runs the queued jobs. Lanes keep the 1070 PC sane: Claude works on a few videos at once (their renders take turns
-// on the GPU, engine/gpu.ts), a couple of media looks, one test render. A job's steps are remembered, so one interrupted (a restart, a wait for
+// on the GPU, engine/gpu.ts), a couple of media looks, one video from my voice. A job's steps are remembered, so one interrupted (a restart, a wait for
 // Claude's usage window) goes on from the step it was in.
 
 import type { Job, JobKind } from '../../../shared/types.ts';
@@ -25,7 +25,7 @@ const handlers = new Map<JobKind, JobHandler>();
 const lanes: Lane[] = [
   { name: 'claude', slots: 3, kinds: ['agent'], running: 0 },
   { name: 'media', slots: 2, kinds: ['look'], running: 0 },
-  { name: 'heavy', slots: 1, kinds: ['test-render'], running: 0 },
+  { name: 'heavy', slots: 1, kinds: ['voice', 'test-render'], running: 0 },
 ];
 const controllers = new Map<string, AbortController>();
 

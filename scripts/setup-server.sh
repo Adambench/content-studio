@@ -70,6 +70,21 @@ if ! command -v uv >/dev/null; then
 fi
 uv --version
 
+# Whisper hears my recordings for Gentle Return's videos. On the processor: the 1070's memory stays free for renders.
+say "Whisper (my recordings, word by word)"
+tools="${CONTENT_STUDIO_DATA_DIR:-$HOME/.local/share/studio}/tools"
+mkdir -p "$tools/whisper-small"
+if ! "$tools/whisper/bin/python" -c 'import faster_whisper' 2>/dev/null; then
+  uv venv --clear --python 3.12 "$tools/whisper"
+  uv pip install --python "$tools/whisper/bin/python" "faster-whisper>=1.1" numpy
+fi
+for f in config.json tokenizer.json vocabulary.txt model.bin; do
+  if [ ! -s "$tools/whisper-small/$f" ]; then
+    fetch "https://huggingface.co/Systran/faster-whisper-small/resolve/main/$f" "$tools/whisper-small/$f.part"
+    mv "$tools/whisper-small/$f.part" "$tools/whisper-small/$f"
+  fi
+done
+
 say "The app"
 cd "$REPO"
 PUPPETEER_SKIP_DOWNLOAD=1 npm ci --no-audit --no-fund --fetch-retries=6 --fetch-retry-mintimeout=5000
