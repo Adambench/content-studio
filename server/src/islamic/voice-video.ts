@@ -142,6 +142,43 @@ export function chooseTakes(units: string[][], heard: string[], blessed: Set<num
   return out;
 }
 
+/**
+ * Each kept take with the words at its ends that Whisper heard differently ("handmill" for "hand mill", "Subban Allah"
+ * for "SubhanAllah"): they match nothing, but I said them, so they stay. Only words said straight on, about as many
+ * letters as the script has there, and never the start of a line said again.
+ */
+function wholeTakes(takes: (Take | null)[], units: string[][], heard: string[], words: { start: number; end: number }[]) {
+  const letters = (w: string) => (/^\d+$/.test(w) ? 5 * w.length : w.length);
+  const total = (ws: string[]) => ws.reduce((n, w) => n + letters(w), 0);
+  const gap = (a: number, b: number) => words[b].start - words[a].end;
+  const startsLine = (j: number) => units.some((u) => u.length > 1 && close(u[0], heard[j]) && j + 1 < heard.length && close(u[1], heard[j + 1]));
+  const out = takes.map((t) => (t ? { ...t } : null));
+  const order = out.filter((t): t is Take => !!t);
+  order.forEach((t) => {
+    const missing = units[t.unit].slice(t.pairs[t.pairs.length - 1][0] + 1);
+    const limit = order.find((o) => o.s > t.e)?.s ?? heard.length;
+    let got = 0;
+    for (let n = 0; n < missing.length * 2 && got < 0.75 * total(missing); n++) {
+      const j = t.e + 1;
+      if (j >= limit || gap(t.e, j) > 0.5 || startsLine(j)) break;
+      got += letters(heard[j]);
+      t.e = j;
+    }
+  });
+  order.forEach((t, i) => {
+    const missing = units[t.unit].slice(0, t.pairs[0][0]);
+    const limit = order[i - 1]?.e ?? -1;
+    let got = 0;
+    for (let n = 0; n < missing.length * 2 && got < 0.75 * total(missing); n++) {
+      const j = t.s - 1;
+      if (j <= limit || gap(j, t.s) > 0.5) break;
+      got += letters(heard[j]);
+      t.s = j;
+    }
+  });
+  return out;
+}
+
 /** My newest voice recording on the card, transcribed (not one this made). */
 export function voiceOf(pieceId: string) {
   return db
@@ -183,7 +220,8 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
   const units = parseScript(draft.script);
   const lines = units.map((u) => lineWords(u.text));
   const unitWords = lines.map((l) => l.words);
-  let takes = units.length ? chooseTakes(unitWords.map((ws) => ws.map(norm)), heard, lines.map((l) => l.blessed)) : [];
+  const unitNorms = unitWords.map((ws) => ws.map(norm));
+  let takes = units.length ? wholeTakes(chooseTakes(unitNorms, heard, lines.map((l) => l.blessed)), unitNorms, heard, heardWords) : [];
   if (!takes.some(Boolean)) {
     if (units.length) notes.push('The recording didn’t match the script, so all of it is kept');
     // No script to go by: the whole recording, as one unit per Whisper segment.
@@ -248,7 +286,7 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
 
   // Each kept word on the cleaned voice's times, spelled as the script spells it.
   // A word Whisper misheard between two it got right ("Ollie" for "Ali") takes the script's spelling too, when the
-  // counts agree. A blessing said in full becomes one ﷺ (its other words are empty, and join it below).
+  // counts are close ("Subban Allah" is the script's "SubhanAllah", "33" its "thirty-three"). A blessing said in full becomes one ﷺ (its other words are empty, and join it below).
   const spelled = new Map<number, string>();
   kept.forEach((k) => {
     const { pairs, s, e } = k.take;
@@ -264,7 +302,31 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
         const count = said - written;
         for (let n = 0; n < count; n++) spelled.set(first + n, n ? '' : BLESSING);
         for (let n = 0; n < written; n++) spelled.set(first + count + n, k.words[prevUi + 1 + n]);
-      } else if (said === written) for (let n = 0; n < said; n++) spelled.set(prevHi + 1 + n, k.words[prevUi + 1 + n]);
+      } else if (said && written && said <= written * 3 && written <= said * 3) {
+        // Each script word goes on the heard word that is as far along, by letters; the heard words left join it.
+        const share = (ws: string[]) => {
+          const n = ws.map((w) => (/^\d+$/.test(w) ? 5 * w.length : Math.max(1, w.length)));
+          const all = n.reduce((x, y) => x + y, 0);
+          let sum = 0;
+          return n.map((x) => (sum += x) / all - x / all / 2);
+        };
+        const mine = k.words.slice(prevUi + 1, ui);
+        const heardAt = share(heard.slice(prevHi + 1, hi));
+        const texts = heardAt.map(() => '');
+        share(mine.map(norm)).forEach((f, n) => {
+          let to = 0;
+          heardAt.forEach((h, j) => {
+            if (Math.abs(h - f) < Math.abs(heardAt[to] - f)) to = j;
+          });
+          if (said >= written) to = Math.min(said - (written - n), Math.max(to, n ? texts.findLastIndex(Boolean) + 1 : 0));
+          if (!n) to = 0;
+          texts[to] = `${texts[to]} ${mine[n]}`.trim();
+        });
+        texts.forEach((text, n) => spelled.set(prevHi + 1 + n, text));
+      } else if (!written && said <= 2 && prevUi >= 0 && ui < k.words.length) {
+        // A stray word Whisper heard between two of the script's ("Allahu who Akbar") isn't written.
+        for (let n = 0; n < said; n++) spelled.set(prevHi + 1 + n, '');
+      }
     });
   });
   let at = 0;

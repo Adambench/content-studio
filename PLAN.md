@@ -1114,7 +1114,8 @@ On 2026-12-02 I asked for Gentle Return first, so steps 2 and 3 started before s
   quran.com or sunnah.com for each).
 - **The video from my voice** (`islamic/voice-video.ts`, job `islamic.make`): it starts by itself once a voice
   recording on a Gentle Return card is transcribed, or with `gr make <card>`. Each sentence of the script is found in
-  the recording; the last full take is kept, and false starts, stumbles and retakes go. The pauses become even: 0.4 s
+  the recording; the last full take is kept, and false starts, stumbles and retakes go. Words at a take's ends that
+  Whisper heard differently ("handmill" for "hand mill") stay in (`wholeTakes`, 2026-12-02). The pauses become even: 0.4 s
   inside a line, 0.6 s between lines, 0.75 s around a quote. The voice is cleaned (room noise, rumble, a gentle
   compressor) into a new recording on the card, its words spelled as the script spells them. An ayah shows on its card
   (Arabic and meaning, from the Qur'an text) and a hadith on its card while I read it; captions wait meanwhile.
