@@ -318,8 +318,11 @@ export async function makeFromVoice(pieceId: string, opts: { render?: boolean } 
     const t = unitTimes[i];
     const start = r3(Math.max(0, t.start - 0.35));
     const next = quoted[q + 1] ? unitTimes[quoted[q + 1].i].start - 0.4 : length;
-    const end = r3(Math.min(next, length, Math.max(t.end + 1.1, start + sceneSeconds(preset, fill) * 0.65)));
-    const scene = libraryScene(preset, fill, { W, H, color: spec.captions.highlight }, end - start);
+    // It stays a moment after the quote, but is leaving once I've gone on to my next line.
+    const goneOn = unitTimes[i + 1] && !kept[i + 1].unit.quote ? unitTimes[i + 1].start + 0.35 : length;
+    const end = r3(Math.min(next, length, goneOn, Math.max(t.end + 1.1, start + sceneSeconds(preset, fill) * 0.65)));
+    const spoken: [number, number] = [r3(t.start - start), r3(t.end - start)];
+    const scene = libraryScene(preset, { ...fill, spoken }, { W, H, color: spec.captions.highlight }, end - start);
     const { problems: _, ...sceneSpec } = scene;
     overlays.push({ id: newEditId(), type: 'scene', start, end, hidesCaptions: true, ...sceneSpec });
   }

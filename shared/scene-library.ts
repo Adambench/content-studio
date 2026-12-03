@@ -1257,8 +1257,12 @@ export function libraryScene(preset: ScenePreset, fill: Partial<SceneFill>, fram
           ...(t.repeatDelay ? { repeatDelay: t.repeatDelay * k } : {}),
         }))
       : built.tweens;
+  // Read aloud: each word of the main line appears about when it's said, not at the design's own pace.
+  const timed = f.spoken
+    ? tweens.map((t) => (t.targets === 'say.words' ? { ...t, at: f.spoken![0], duration: 0.35, stagger: Math.max(0, f.spoken![1] - f.spoken![0] - 0.35) / Math.max(1, wordCount(f.text) - 1) } : t))
+    : tweens;
   const problems: string[] = [];
-  const spec = normalizeScene({ name: info.label, background: background ?? built.background, elements: built.elements, tweens, preset, fill: f }, length, problems);
+  const spec = normalizeScene({ name: info.label, background: background ?? built.background, elements: built.elements, tweens: timed, preset, fill: f }, length, problems);
   return { ...spec, problems };
 }
 

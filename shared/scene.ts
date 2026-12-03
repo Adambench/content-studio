@@ -73,7 +73,8 @@ export type SceneSpec = {
   /** A scene from the library (shared/scene-library.ts): built again from its words whenever the edit changes. */
   preset?: string;
   /** `arabic` (ayat, du'as) is only ever filled from the Quran text or typed by the creator, never by Claude. */
-  fill?: { text: string; sub: string; items: string[]; arabic?: string };
+  /** `spoken`: when the reading of `text` starts and ends, in seconds into the scene, so its words appear with the voice. */
+  fill?: { text: string; sub: string; items: string[]; arabic?: string; spoken?: [number, number] };
 };
 
 /** CSS properties a scene element may set, and whether a bare number means pixels. */
@@ -450,7 +451,9 @@ export function normalizeFill(input: unknown): NonNullable<SceneSpec['fill']> {
   const f = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>) : {};
   const line = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const arabic = line(f.arabic, 1200);
+  const spoken = Array.isArray(f.spoken) && f.spoken.length === 2 && f.spoken.every((n) => Number.isFinite(n) && (n as number) >= 0) ? (f.spoken as [number, number]) : null;
   return {
+    ...(spoken ? { spoken } : {}),
     text: line(f.text, 1000),
     sub: line(f.sub, 200),
     items: (Array.isArray(f.items) ? f.items : []).map((i) => line(i, 120)).filter(Boolean).slice(0, 8),
