@@ -186,8 +186,9 @@ test('a quote is the source word for word', () => {
   assert.ok(quotes('For indeed, with hardship ease. Indeed, with hardship ease.', ayah, true));
   assert.ok(!quotes('For indeed, with sadness will be ease. Indeed, with hardship will be ease.', ayah, true));
   assert.ok(!quotes('For indeed, with hardship will be ease.', ayah, true));
-  const hadith = `The Prophet (ﷺ) said, "Say 'Subhan Allah' thirty three times (before sleep), and do not forget it, for that is better."`;
+  const hadith = `Narrated Ali:The Prophet (ﷺ) said:"Say 'Subhan Allah' thirty three times (before sleep), and do not forget it, for that is better."`;
   assert.ok(quotes('Say SubhanAllah thirty-three times, and do not forget it', hadith, false));
+  assert.ok(quotes('The Prophet said: Say Subhan Allah', hadith, false));
   assert.ok(quotes('Say SubhanAllah thirty-three times… for that is better.', hadith, false));
   assert.ok(!quotes('Say SubhanAllah thirty-three times, and do forget it', hadith, false));
   assert.ok(!quotes('for that is better… Say Subhan Allah', hadith, false));

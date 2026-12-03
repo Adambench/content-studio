@@ -67,7 +67,7 @@ export function quotes(said: string, source: string, whole: boolean): boolean {
   const pieces: { text: string; optional: boolean }[] = [];
   source.split(/(\([^()]*\)|\[[^[\]]*\])/).forEach((part, i) => {
     if (i % 2) pieces.push({ text: letters(part), optional: true });
-    else for (const w of part.split(/[\s—–-]+/)) pieces.push({ text: letters(w), optional: false });
+    else for (const w of part.split(/[^\p{L}\p{M}\p{N}'’`]+/u)) pieces.push({ text: letters(w), optional: false });
   });
   const list = pieces.filter((x) => x.text);
   const runs = (whole ? [said] : said.split(/…|\.{3}/)).map(letters).filter(Boolean);
