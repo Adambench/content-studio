@@ -34,10 +34,18 @@ export const KIND_LABEL: Record<Kind, string> = {
 };
 
 /**
- * Never set by hand: Making while Claude works or files upload, Ready once approved, Posted once I say so. A page's
+ * Never set by hand, except Plan (the board's first columns): Making while Claude works or files upload, Ready once approved, Posted once I say so. A page's
  * setup is Done once approved (it's never posted).
  */
-export type VideoStatus = 'turn' | 'making' | 'ready' | 'posted' | 'done';
+export type VideoStatus = 'plan' | 'turn' | 'making' | 'ready' | 'posted' | 'done';
+
+/** The board's columns I move a video through by hand, before anything is made. Claude starting ends the plan. */
+export const PLANS = ['idea', 'writing', 'film'] as const;
+export type Plan = (typeof PLANS)[number];
+export const PLAN_LABEL: Record<Plan, string> = { idea: 'Idea', writing: 'Writing', film: 'Ready to film' };
+
+/** A series: a name, an About every episode follows, and the page's videos numbered in its order. */
+export type Series = { id: string; pageId: string; name: string; about: string; createdAt: number; updatedAt: number };
 
 export type VersionKind = 'video' | 'carousel';
 
@@ -58,6 +66,13 @@ export type VideoSummary = {
   uploading: number;
   approvedN: number | null;
   postedAt: number | null;
+  /** Its column while it's only planned. */
+  plan: Plan | null;
+  planPos: number;
+  seriesId: string | null;
+  episode: number | null;
+  /** The day I mean to post it, YYYY-MM-DD. */
+  plannedFor: string | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -174,7 +189,7 @@ export type VideoDetail = {
   job: Job | null;
 };
 
-export type Entity = 'page' | 'video' | 'thread' | 'input' | 'version' | 'note' | 'job' | 'brain' | 'system';
+export type Entity = 'page' | 'series' | 'video' | 'thread' | 'input' | 'version' | 'note' | 'job' | 'brain' | 'system';
 export type LiveEvent = { entity: Entity; id: string; videoId?: string };
 
 export type Lesson = { text: string; on: boolean; line: number };

@@ -19,6 +19,7 @@ import { appendChunk, deleteInput, getInput, inputPath, listInputs, saveStream, 
 import { addNote, deleteNote, listNotes, updateNote } from '../services/notes.ts';
 import { createPage, deletePage, getPage, listPages, updatePage } from '../services/pages.ts';
 import { answer, fixNotes, goNow, makeWhenUploaded, sendMessage, startSetup, stop } from '../services/runs.ts';
+import { createSeries, deleteSeries, listSeries, updateSeries } from '../services/series.ts';
 import { listThread } from '../services/thread.ts';
 import { getVersion, listVersions, versionFiles } from '../services/versions.ts';
 import { approveVideo, createVideo, deleteVideo, ensureSetup, getVideo, listVideos, markSeen, readScript, setPosted, updateVideo, writeScript } from '../services/videos.ts';
@@ -77,6 +78,15 @@ export async function registerApi(app: FastifyInstance) {
   app.patch<P>('/api/pages/:id', async (req) => updatePage(req.params.id, req.body));
   app.delete<P>('/api/pages/:id', async (req) => {
     deletePage(req.params.id);
+    return { ok: true };
+  });
+
+  // ------------------------------------------------------------ series
+  app.get('/api/series', async () => listSeries());
+  app.post('/api/series', async (req) => createSeries(req.body));
+  app.patch<P>('/api/series/:id', async (req) => updateSeries(req.params.id, req.body));
+  app.delete<P>('/api/series/:id', async (req) => {
+    deleteSeries(req.params.id);
     return { ok: true };
   });
 

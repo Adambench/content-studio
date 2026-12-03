@@ -3,34 +3,48 @@
 
 import { useQueryClient } from '@tanstack/react-query';
 import { FileAudio, FileImage, FileText, FileVideo, Trash2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Input, VideoDetail } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { mediaUrl } from '@/lib/api';
 import { bytes, secs } from '@/lib/format';
 import { keys, useBrain, useBrainActions, useScript, useVideoActions } from '@/lib/queries';
 import { useUploads } from '@/lib/uploads';
+import { cn } from '@/lib/utils';
 import { TerminalView } from '../TerminalView';
 
-export function ScriptTab({ videoId }: { videoId: string }) {
+/** script.md: what I say, then ## Notes. Saved as I type; an edit of Claude's shows unless I'm in the middle of mine. */
+export function ScriptTab({ videoId, wide }: { videoId: string; wide?: boolean }) {
   const script = useScript(videoId);
   const act = useVideoActions(videoId);
   const [text, setText] = useState<string | null>(null);
   const server = script.data?.text ?? '';
-  useEffect(() => setText(null), [server]);
   const value = text ?? server;
   const dirty = text !== null && text !== server;
+  const { mutate } = act.saveScript;
+  // Once saved, the server's copy shows again, so what Claude writes later is never written over by my old text.
+  const save = useCallback((t: string) => mutate(t, { onSuccess: () => setText((cur) => (cur === t ? null : cur)) }), [mutate]);
+  const unsaved = useRef<string | null>(null);
+  useEffect(() => {
+    unsaved.current = dirty ? text : null;
+    if (!dirty) return;
+    const t = setTimeout(() => save(text!), 800);
+    return () => clearTimeout(t);
+  }, [text, dirty, save]);
+  // Leaving the script mid-sentence still saves it.
+  useEffect(() => () => void (unsaved.current !== null && save(unsaved.current)), [save]);
   return (
-    <div className="flex h-full flex-col gap-2">
+    <div className={cn('flex h-full flex-col gap-2', wide && 'mx-auto w-full max-w-3xl')}>
       <textarea
         value={value}
+        disabled={script.isPending}
         onChange={(e) => setText(e.currentTarget.value)}
-        onBlur={() => dirty && act.saveScript.mutate(value)}
-        placeholder="No script yet. Claude writes one when the video needs it, or type it here."
-        className="min-h-0 flex-1 resize-none rounded-xl border bg-card p-3 text-sm leading-relaxed outline-none focus:border-foreground/25"
+        onBlur={() => (dirty ? save(value) : setText(null))}
+        placeholder={'What you say.\n\n## Notes\nWhat you want to see.'}
+        className="min-h-0 flex-1 resize-none rounded-xl border bg-card p-3 text-base leading-relaxed outline-none focus:border-foreground/25 md:text-sm"
         aria-label="Script"
       />
-      <p className="text-xs text-muted-foreground">{dirty ? 'Saved when you click away.' : 'script.md in the video’s folder: Claude and you both edit it.'}</p>
+      <p className="text-xs text-muted-foreground">{act.saveScript.isError ? 'It isn’t saved: the server can’t be reached.' : dirty ? 'Saving…' : 'Saved as you type.'}</p>
     </div>
   );
 }

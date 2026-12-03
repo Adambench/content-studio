@@ -11,7 +11,8 @@ import { onInputAdded } from './inputs.ts';
 import { markSent, openNotes, reopenSent } from './notes.ts';
 import { getPage } from './pages.ts';
 import { addThread, getThreadItem, updateThreadData } from './thread.ts';
-import { ensureSetup, getVideo } from './videos.ts';
+import { getSeries } from './series.ts';
+import { endPlan, ensureSetup, getVideo, readScript } from './videos.ts';
 
 const fmt = (t: number) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
@@ -34,6 +35,12 @@ export function go(videoId: string, prompt: string, opts: { background?: boolean
   if (first && video.kind === 'page' && !parts[0]!.startsWith(KICKOFF)) parts.unshift(kickoff(video.pageId, 'mix'));
   if (files.length) parts.push(`New in files/: ${files.join(', ')}.`);
   if (first && video.kind !== 'auto' && video.kind !== 'page') parts.push(`It's meant to be: ${video.kind}.`);
+  if (first && video.seriesId) {
+    const s = getSeries(video.seriesId);
+    parts.push(`Episode ${video.episode ?? '?'} of the series "${s.name}".${s.about.trim() ? ` What every episode follows:\n${s.about.trim()}` : ''}`);
+  }
+  if (first && readScript(videoId).trim()) parts.push('My script and notes are in script.md.');
+  endPlan(videoId);
   return enqueue('agent', { videoId, input: { prompt: parts.filter(Boolean).join('\n\n'), ...(opts.background && { background: true }) } });
 }
 

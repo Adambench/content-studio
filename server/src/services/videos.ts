@@ -4,11 +4,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { KINDS, type JobStatus, type Kind, type Page, type Video, type VideoStatus, type VideoSummary } from '../../../shared/types.ts';
+import { KINDS, PLAN_LABEL, PLANS, type JobStatus, type Kind, type Page, type Plan, type Video, type VideoStatus, type VideoSummary } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { all, get, run } from '../db/db.ts';
 import { emit, HttpError, newId, notFound, now } from '../lib/util.ts';
 import { pageDir, ensurePageFiles, getPage, slugify } from './pages.ts';
+import { nextEpisode } from './series.ts';
 import { addThread, lastSaid } from './thread.ts';
 
 type VideoRow = {
@@ -23,6 +24,11 @@ type VideoRow = {
   caption: string;
   make_at_inputs: number | null;
   seen_at: number;
+  plan: Plan | null;
+  plan_pos: number;
+  series_id: string | null;
+  episode: number | null;
+  planned_for: string | null;
   created_at: number;
   updated_at: number;
 };
@@ -55,13 +61,14 @@ function summarize(r: VideoRow): VideoSummary {
   const row = get<{ id: string; status: JobStatus; step: string | null; progress: number; error: string | null }>("SELECT id, status, step, progress, error FROM jobs WHERE video_id = ? AND kind = 'agent' AND status IN ('queued', 'waiting', 'running') ORDER BY created_at DESC LIMIT 1", r.id);
   const job = row ? { id: row.id, status: row.status, step: row.step, progress: row.progress } : null;
   const uploading = get<{ c: number }>('SELECT COUNT(*) AS c FROM uploads WHERE video_id = ? AND input_id IS NULL AND updated_at > ?', r.id, now() - 15 * 60_000)?.c ?? 0;
-  const status: VideoStatus = r.posted_at ? 'posted' : r.approved_n ? (r.kind === 'page' ? 'done' : 'ready') : job || uploading ? 'making' : 'turn';
+  const status: VideoStatus = r.posted_at ? 'posted' : r.approved_n ? (r.kind === 'page' ? 'done' : 'ready') : job || uploading ? 'making' : r.plan && !latest ? 'plan' : 'turn';
   const said = lastSaid(r.id);
   let reason = '';
   if (status === 'making') reason = job ? (job.status === 'waiting' ? row?.error || 'Waiting for Claude’s usage window' : job.step || 'Claude is on it') : `Uploading ${uploading} file${uploading > 1 ? 's' : ''}`;
   else if (status === 'ready') reason = `v${r.approved_n} approved`;
   else if (status === 'done') reason = `Set up (v${r.approved_n})`;
   else if (status === 'posted') reason = 'Posted';
+  else if (status === 'plan') reason = PLAN_LABEL[r.plan!];
   else if (said?.kind === 'question' && said.data.picked == null) reason = `Claude asks: ${said.text}`;
   else if (said?.kind === 'error') reason = `Stopped: ${said.text}`;
   else if (latest && newerThanMyLast(r.id, latest.n)) reason = `v${latest.n} ready`;
@@ -87,6 +94,11 @@ function summarize(r: VideoRow): VideoSummary {
     uploading,
     approvedN: r.approved_n,
     postedAt: r.posted_at,
+    plan: status === 'plan' ? r.plan : null,
+    planPos: r.plan_pos,
+    seriesId: r.series_id,
+    episode: r.episode,
+    plannedFor: r.planned_for,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -109,7 +121,7 @@ export function titleFrom(text: string): string {
   return t ? t[0]!.toUpperCase() + t.slice(1) : 'Untitled';
 }
 
-const videoInput = z.object({ pageId: z.string(), title: z.string().trim().max(120).optional(), text: z.string().max(20_000).optional(), kind: z.enum(KINDS).default('auto') });
+const videoInput = z.object({ pageId: z.string(), title: z.string().trim().max(120).optional(), text: z.string().max(20_000).optional(), kind: z.enum(KINDS).default('auto'), plan: z.enum(PLANS).optional(), seriesId: z.string().optional() });
 
 /** Folder names a page keeps for itself: its setup and its look. */
 const RESERVED = new Set(['setup', 'kit']);
@@ -134,9 +146,14 @@ function insert(page: Page, slug: string, title: string, kind: Kind, about: stri
 export function createVideo(input: unknown): Video {
   const v = videoInput.parse(input);
   const page = getPage(v.pageId);
+  const episode = v.seriesId ? nextEpisode(v.seriesId, page.id) : null; // refused before anything is written
   ensurePageFiles(page);
   const title = v.title || titleFrom(v.text ?? '');
-  return getVideo(insert(page, freeSlug(page, slugify(title, 'video')), title, v.kind, `A video for ${page.name}.`));
+  const id = insert(page, freeSlug(page, slugify(title, 'video')), title, v.kind, `A video for ${page.name}.`);
+  // A new idea goes on top of its column.
+  if (v.plan) run('UPDATE videos SET plan = ?, plan_pos = (SELECT COALESCE(MIN(plan_pos), 0) - 1000 FROM videos WHERE plan = ?) WHERE id = ?', v.plan, v.plan, id);
+  if (v.seriesId) run('UPDATE videos SET series_id = ?, episode = ? WHERE id = ?', v.seriesId, episode, id);
+  return getVideo(id);
 }
 
 /** The page's own studio (one per page, in setup/): Claude sets the page up there with me, like a video. */
@@ -156,6 +173,11 @@ const videoPatch = z.object({
   kind: z.enum(KINDS).optional(),
   caption: z.string().max(5000).optional(),
   pageId: z.string().optional(),
+  plan: z.enum(PLANS).optional(),
+  planPos: z.number().finite().optional(),
+  seriesId: z.string().nullable().optional(),
+  episode: z.number().int().min(0).max(9999).nullable().optional(),
+  plannedFor: z.iso.date().nullable().optional(),
 });
 
 export function updateVideo(id: string, input: unknown): Video {
@@ -163,7 +185,17 @@ export function updateVideo(id: string, input: unknown): Video {
   const cur = row(id);
   if (cur.kind === 'page' && ((patch.pageId && patch.pageId !== cur.page_id) || patch.kind)) throw new HttpError(409, 'A page’s setup stays with its page');
   if (patch.pageId && patch.pageId !== cur.page_id) moveToPage(cur, patch.pageId);
-  run('UPDATE videos SET title = ?, kind = ?, caption = ?, updated_at = ? WHERE id = ?', patch.title ?? cur.title, patch.kind ?? cur.kind, patch.caption ?? cur.caption, now(), id);
+  if (cur.kind === 'page' && (patch.plan || patch.seriesId || patch.plannedFor)) throw new HttpError(409, 'A page’s setup isn’t planned');
+  if (patch.plan && (get('SELECT 1 FROM versions WHERE video_id = ?', id) || get("SELECT 1 FROM jobs WHERE video_id = ? AND kind = 'agent' AND status IN ('queued', 'waiting', 'running')", id))) throw new HttpError(409, 'It’s already being made');
+  const fresh = row(id); // a move to another page drops the series
+  const seriesId = patch.seriesId === undefined ? fresh.series_id : patch.seriesId;
+  const next = seriesId && seriesId !== fresh.series_id ? nextEpisode(seriesId, fresh.page_id) : fresh.episode; // refuses another page's series
+  const episode = seriesId ? (patch.episode === undefined ? next : patch.episode) : null;
+  run(
+    'UPDATE videos SET title = ?, kind = ?, caption = ?, plan = ?, plan_pos = ?, series_id = ?, episode = ?, planned_for = ?, updated_at = ? WHERE id = ?',
+    patch.title ?? cur.title, patch.kind ?? cur.kind, patch.caption ?? cur.caption, patch.plan ?? cur.plan, patch.planPos ?? cur.plan_pos,
+    seriesId, episode, patch.plannedFor === undefined ? cur.planned_for : patch.plannedFor, now(), id,
+  );
   emit('video', id, id);
   return getVideo(id);
 }
@@ -174,9 +206,12 @@ function moveToPage(cur: VideoRow, pageId: string) {
   ensurePageFiles(page);
   const slug = freeSlug(page, cur.slug);
   renameSync(videoDir(cur), videoDir({ page_id: page.id, slug }));
-  run('UPDATE videos SET page_id = ?, slug = ?, session_id = NULL WHERE id = ?', page.id, slug, cur.id);
+  run('UPDATE videos SET page_id = ?, slug = ?, session_id = NULL, series_id = NULL, episode = NULL WHERE id = ?', page.id, slug, cur.id);
   addThread(cur.id, 'sys', `Moved to ${page.name}. Claude starts a new session there (project.md keeps what it knew).`);
 }
+
+/** Claude is on it: from here its status is worked out, not planned. */
+export const endPlan = (id: string) => run('UPDATE videos SET plan = NULL WHERE id = ?', id);
 
 export function setSession(id: string, sessionId: string | null) {
   run('UPDATE videos SET session_id = ? WHERE id = ?', sessionId, id);

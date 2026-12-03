@@ -1,6 +1,6 @@
 // Home: one box to start something, then my videos by what they need. Your turn first; status is never set by hand.
 
-import { ArrowUp, ChevronDown, Paperclip, Plus, Settings2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, Kanban, Paperclip, Plus, Settings2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
@@ -279,7 +279,10 @@ function PageHeader({ page }: { page: Page }) {
     <div className="flex items-center gap-2">
       <span className="size-2.5 rounded-full" style={{ background: page.color }} />
       <span className="text-lg font-semibold">{page.name}</span>
-      <Button size="sm" variant="outline" className="ml-auto" onClick={() => void setup().catch((err: Error) => toast.error(err.message))}>
+      <Button size="sm" variant="outline" className="ml-auto" onClick={() => navigate(`/board?page=${page.id}`)}>
+        <Kanban /> Board
+      </Button>
+      <Button size="sm" variant="outline" onClick={() => void setup().catch((err: Error) => toast.error(err.message))}>
         <Settings2 /> Setup
       </Button>
     </div>

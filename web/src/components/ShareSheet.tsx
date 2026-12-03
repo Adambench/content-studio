@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import type { Video } from '@shared/types';
+import type { Video, VideoSummary } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { api } from '@/lib/api';
@@ -28,7 +28,9 @@ export function ShareSheet() {
   }, []);
 
   if (!share) return null;
-  const recent = (videos.data ?? []).filter((v) => v.status === 'turn' || v.status === 'making').slice(0, 8);
+  // What I've just filmed or recorded is most likely for a card that was waiting for it.
+  const waits = (v: VideoSummary) => (v.plan === 'film' ? 0 : v.plan ? 2 : 1);
+  const recent = (videos.data ?? []).filter((v) => v.status === 'turn' || v.status === 'making' || v.status === 'plan').sort((a, b) => waits(a) - waits(b)).slice(0, 20);
   const page = pageId ?? pages.data?.[0]?.id ?? null;
   const n = share.files.length;
 

@@ -132,6 +132,38 @@ test('"Add & make": Claude starts once every shared file is in', async () => {
   assert.equal((await call<Detail>('GET', `/api/videos/${v.json.id}`)).json.job?.kind, 'agent');
 });
 
+test('the board: ideas, series and planned days; Claude starting ends the plan', async () => {
+  type C = V & { plan: string | null; seriesId: string | null; episode: number | null; plannedFor: string | null; status: string; reason: string };
+  const page = (await call<{ id: string }>('POST', '/api/pages', { name: 'Board page' })).json;
+  const other = (await call<{ id: string }>('POST', '/api/pages', { name: 'Other page' })).json;
+  const idea = (await call<C>('POST', '/api/videos', { pageId: page.id, title: 'An idea', plan: 'idea', go: false })).json;
+  assert.deepEqual([idea.status, idea.plan, idea.reason], ['plan', 'idea', 'Idea']);
+  assert.equal((await call('PATCH', `/api/videos/${idea.id}`, { plan: 'posted' })).status, 400);
+  assert.equal((await call('PATCH', `/api/videos/${idea.id}`, { plannedFor: 'tomorrow' })).status, 400);
+
+  const s = (await call<{ id: string }>('POST', '/api/series', { pageId: page.id, name: 'Life hacks', about: 'One hadith each.' })).json;
+  const moved = (await call<C>('PATCH', `/api/videos/${idea.id}`, { plan: 'film', seriesId: s.id, plannedFor: '2026-12-10' })).json;
+  assert.deepEqual([moved.plan, moved.episode, moved.plannedFor], ['film', 1, '2026-12-10']);
+  const second = (await call<C>('POST', '/api/videos', { pageId: page.id, title: 'Second', plan: 'idea', seriesId: s.id, go: false })).json;
+  assert.equal(second.episode, 2);
+  const far = (await call<C>('POST', '/api/videos', { pageId: other.id, title: 'Elsewhere', plan: 'idea', go: false })).json;
+  assert.equal((await call('PATCH', `/api/videos/${far.id}`, { seriesId: s.id })).status, 400);
+
+  // Claude's first run gets the series, and the card leaves the planned columns.
+  await call('PUT', `/api/videos/${idea.id}/script`, { text: 'Say this.' });
+  const job = (await call<{ id: string }>('POST', `/api/videos/${idea.id}/messages`, { text: 'Make it' })).json;
+  const prompt = JSON.parse(get<{ input: string }>('SELECT input FROM jobs WHERE id = ?', job.id)!.input).prompt as string;
+  assert.match(prompt, /Episode 1 of the series "Life hacks"[\s\S]*One hadith each\.[\s\S]*script\.md/);
+  const after = (await call<{ video: C }>('GET', `/api/videos/${idea.id}`)).json.video;
+  assert.deepEqual([after.status, after.plan], ['making', null]);
+  assert.equal((await call('PATCH', `/api/videos/${idea.id}`, { plan: 'idea' })).status, 409);
+  await call('POST', `/api/videos/${idea.id}/stop`, {});
+
+  // The series goes; its videos stay.
+  assert.equal((await call('DELETE', `/api/series/${s.id}`)).status, 200);
+  assert.equal((await call<{ video: C }>('GET', `/api/videos/${second.id}`)).json.video.episode, null);
+});
+
 test('a new page: its setup studio, how far Claude builds, samples first, its kit, Done once approved', async () => {
   type Pg = { id: string; slug: string; name: string; setupId: string | null };
   const prompt = (videoId: string) => JSON.parse(get<{ input: string }>("SELECT input FROM jobs WHERE video_id = ? AND kind = 'agent' ORDER BY created_at DESC LIMIT 1", videoId)?.input ?? '{}').prompt as string | undefined;

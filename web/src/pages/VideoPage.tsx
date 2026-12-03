@@ -11,6 +11,7 @@ import { Kbd } from '@/components/ui/kbd';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { Dock } from '@/components/video/Dock';
+import { PlanRow } from '@/components/video/PlanRow';
 import { PostSheet } from '@/components/video/PostSheet';
 import { createPlayer, PlayerCtx, usePlayer, usePS } from '@/components/video/player';
 import { BeforeBar, shownVersion, Stage } from '@/components/video/Stage';
@@ -66,8 +67,8 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   // A page's setup: the same studio, but what's made is the page (its brief and look), approved once, never posted.
   const isPage = v.kind === 'page';
   const updatePage = useUpdatePage();
-  const home = isPage ? `/p/${v.pageId}` : '/';
-  const [tab, setTab] = useState<Tab>('thread');
+  const home = isPage ? `/p/${v.pageId}` : v.plan ? '/board' : '/';
+  const [tab, setTab] = useState<Tab>(v.plan && phone ? 'script' : 'thread');
   const [rail, setRail] = useState(false);
   const [post, setPost] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -76,7 +77,16 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const ver = usePS((s) => s.ver);
   const compare = usePS((s) => s.compare);
   const version = shownVersion(detail.versions, ver, false);
+  // Planned: its script is the thing to look at, in the middle (laptop) or first (phone).
+  const writing = !!v.plan && !version;
   const open = detail.notes.filter((n) => n.status === 'open' || n.status === 'sent').length;
+
+  // Claude has started on a planned one: the thread shows it at work.
+  const planned = useRef(v.plan);
+  useEffect(() => {
+    if (planned.current && !v.plan) setTab('thread');
+    planned.current = v.plan;
+  }, [v.plan]);
 
   // Opening it (and anything new arriving while it's open) counts as seen.
   const lastId = detail.thread.at(-1)?.id;
@@ -146,7 +156,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
 
   const tabs = (
     <div className="flex gap-1 border-b px-2">
-      {(isPage ? (['thread', 'brief', 'files', 'terminal'] as const) : (['thread', 'script', 'files', 'terminal'] as const)).map((k) => (
+      {(isPage ? (['thread', 'brief', 'files', 'terminal'] as const) : (['thread', 'script', 'files', 'terminal'] as const).filter((k) => k !== 'script' || phone || !writing)).map((k) => (
         <button key={k} type="button" onClick={() => setTab(k)} className={cn('-mb-px border-b-2 px-2.5 py-2 text-sm capitalize', tab === k ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
           {k === 'script' && version?.kind === 'carousel' ? 'Script' : k}
           {k === 'files' && detail.inputs.length > 0 && <span className="ml-1 text-xs text-muted-foreground">{detail.inputs.length}</span>}
@@ -157,7 +167,14 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const body = (
     <div className={cn('min-h-0 flex-1 p-3', tab === 'terminal' || tab === 'script' || tab === 'brief' ? 'flex flex-col' : 'overflow-y-auto')}>
       {tab === 'thread' && <Thread detail={detail} />}
-      {tab === 'script' && <ScriptTab videoId={v.id} />}
+      {tab === 'script' && (
+        <>
+          {phone && <PlanRow detail={detail} className="mb-3" />}
+          <div className="min-h-0 flex-1">
+            <ScriptTab videoId={v.id} />
+          </div>
+        </>
+      )}
       {tab === 'brief' && <BriefTab detail={detail} />}
       {tab === 'files' && <FilesTab detail={detail} onAttach={() => void attach()} />}
       {tab === 'terminal' && <TerminalTab detail={detail} />}
@@ -278,14 +295,16 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
         </div>
       </header>
       <section className="flex min-h-0 min-w-0 flex-col gap-3 p-4">
+        {!isPage && <PlanRow detail={detail} className={writing ? 'mx-auto w-full max-w-3xl' : ''} />}
         <div className="min-h-0 flex-1">
-          <Stage detail={detail} onGo={() => act.go.mutate()} />
+          {writing ? <ScriptTab videoId={v.id} wide /> : <Stage detail={detail} onGo={() => act.go.mutate()} />}
         </div>
         {version && version.kind === 'video' && <Transport onCompare={flip} onNote={focusNote} canCompare={detail.versions.length > 1} />}
         <Timeline version={version} notes={detail.notes} />
       </section>
       <aside className="flex min-h-0 flex-col border-l">
         {tabs}
+        {writing && <BeforeBar detail={detail} onGo={() => act.go.mutate()} />}
         {body}
         {dock}
       </aside>

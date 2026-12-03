@@ -6,6 +6,10 @@ works in the video's own folder on ai-server and saves versions; I leave notes p
 post. Every note teaches a lesson. A **page** is one Instagram account (called a brand until 2026-11-24): I give what
 I have (info, samples, a kit, links) and Claude sets it up with me in the page's own studio (`setup/`, a video row of
 kind `page`): name, voice, look (`kit/`), formats, first ideas, written into the page's CLAUDE.md for every video.
+**The only app** since 2026-12-03 (my call): `main`'s desktop app gets no new work and is turned off once its ideas and
+the Gentle Return maker are here and I've checked them. Before Claude starts, a video is a **card** (`videos.plan`: Idea ·
+Writing · Ready to film) on the **Board**, with a day on the **Calendar** and a place in a **Series**; Claude starting ends
+the plan.
 PLAN.md has the decisions (*The app*), parts, targets and phases; read only the section you need.
 
 ## Where things run
@@ -26,13 +30,14 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 
 - `server/` — Fastify + `node:sqlite`, run straight from TypeScript by Node's type stripping (no build): erasable
   syntax only (no enums, namespaces or parameter properties), relative imports end in `.ts`, `import type` for types.
-  `db/` (SQL migrations, applied in name order), `services/` (pages, videos = folders, thread, notes, inputs and
+  `db/` (SQL migrations, applied in name order), `services/` (pages, series, videos = folders, thread, notes, inputs and
   resumable uploads, versions, runs = what starts Claude, brain = the CLAUDE.md/lessons files, devices), `jobs/`
   (queue, runner with lanes: Claude runs one per video, GPU turns in `engine/gpu.ts`), `engine/` (`agent.ts` =
   Claude Code per video, `guard.ts` = its guard rails, `tools.ts` = the studio's MCP tools, `claude.ts` = login,
   usage, one-off answers, `render.ts` + `render-child.ts` = HyperFrames, `media.ts`), `http/` (`app.ts` auth,
   `routes.ts`, `terminal.ts` = Claude Code in the browser, a video's Terminal tab, over a WebSocket).
-- `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox, video
+- `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox, Board,
+  Calendar, Series (`lib/plan.ts`, `PlanHeader`), video
   page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Brain, Server,
   Ctrl K palette, share sheet. `usePhone()` for the phone layout.
 - `cli/cs.ts` — the app from the terminal.
@@ -80,7 +85,8 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 
 - `npm run dev` (server on 8787 + Vite on 5173), `npm run typecheck`, `npm test`
 - `npm run deploy` — push and restart on ai-server (the first time it runs `scripts/setup-server.sh` there)
-- `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,
+- `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `idea`, `plan`, `script`,
+  `series` (cards before Claude starts), `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,
   `thread`, `approve`, `posted`, `test-render`, `jobs`, `pair`, `runs` (what each Claude run cost), `todo`. `CS_SERVER` points it elsewhere (e.g. a test server).
 - `npm run android` — `cap sync` of the shell. APKs come from CI on a `v*` tag (bump the root `package.json`
   version). Never generate a new signing key.

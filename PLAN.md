@@ -47,6 +47,10 @@ convenience and power". The clickable mock it was decided on: https://claude.ai/
 - **Plain files are the brain:** `~/studio/CLAUDE.md` (written by the app: halal, layout, how to work; locked),
   `~/studio/lessons.md` and `<page>/CLAUDE.md` (who the page is, style, lessons; Claude and I edit them). Claude Code loads them
   by itself for every video, in the app and in the terminal.
+- **Board, Calendar, Series** (2026-12-03, my pick; the inbox stays): ideas needed a place. Columns Idea · Writing ·
+  Ready to film are set by hand; Making · Your turn · Ready to post follow the video. A card's script and notes are its
+  `script.md`, saved as I type; a day is when I mean to post (nothing is scheduled or published). A series is a name, an
+  About every episode follows, and numbered episodes. Posting to Instagram from the app: not wanted.
 - **Inbox** instead of a board: one box ("What are we making?": type, speak, drop takes, pick the page), Claude's
   ideas for today, then videos by status (Your turn, Making, Ready to post, Posted). Status is never set by hand.
 - **Studio** per video: the video in the middle, the thread on the right (Thread, Script, Files, Terminal). Pause
@@ -309,7 +313,8 @@ Estimate for a real Make in that shape: 40–80 turns at 50–150 k, ~1.5–2.5 
 
 **P2 — Market engine** (collector, outliers, breakdowns, *What works now*, my own numbers) and **Write** on every page
 
-**P3 — UGC** · **P4 — Gentle Return faceless** (checked sources, stock with no people,
+**P3 — UGC** · **P4 — Gentle Return faceless** (next, 2026-12-03: the maker on `main`,
+`server/src/islamic`, moves here: my voice in, the ink on paper video out, no model call, all on ai-server) (checked sources, stock with no people,
 ayah and hadith cards, ambience) · **P5 — Ecom carousels** (brand kit, layouts, product cut-outs and upscaling, copy; Qalam & Siwaak first: its kit,
 logo and product photos come from its repo, `Hero-Sphinx/Qalam-and-Siwaak`)
 · **P6 — Motion explainers** (Claude's HyperFrames scenes, registry blocks, the SFX library) · **P7 — Graded shots**

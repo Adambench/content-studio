@@ -1,7 +1,7 @@
 // The frame around every screen: pages and places on the left (laptop) or tabs at the bottom (phone, hidden while a
 // video fills the screen), Ctrl K to jump anywhere, and files shared from the phone's gallery.
 
-import { BookOpen, Inbox, Plus, Search, Server } from 'lucide-react';
+import { BookOpen, CalendarDays, Inbox, Kanban, ListOrdered, Plus, Search, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -81,6 +81,9 @@ function Sidebar({ onPalette, onNew }: { onPalette: () => void; onNew: () => voi
         <Search /> Jump to… <Kbd className="ml-auto">Ctrl K</Kbd>
       </Button>
       <Place to="/" end icon={Inbox} label="Inbox" count={turn()} />
+      <Place to="/board" icon={Kanban} label="Board" />
+      <Place to="/calendar" icon={CalendarDays} label="Calendar" />
+      <Place to="/series" icon={ListOrdered} label="Series" />
       <div className="px-2.5 pt-4 pb-1 text-[11px] tracking-wider text-muted-foreground uppercase">Pages</div>
       {(pages.data ?? []).map((b) => (
         <NavLink key={b.id} to={`/p/${b.id}`} className={({ isActive }) => cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', isActive && 'bg-sidebar-accent text-foreground')}>
@@ -115,8 +118,10 @@ function Place({ to, icon: Icon, label, count, end }: { to: string; icon: typeof
 }
 
 function TabBar({ onNew }: { onNew: () => void }) {
+  const { pathname } = useLocation();
+  const planning = ['/calendar', '/series'].includes(pathname); // the Board tab's other two views
   const tab = (to: string, Icon: typeof Inbox, label: string, end?: boolean) => (
-    <NavLink to={to} end={end} className={({ isActive }) => cn('flex min-w-14 flex-col items-center gap-0.5 text-[11px]', isActive ? 'text-foreground' : 'text-muted-foreground')}>
+    <NavLink to={to} end={end} className={({ isActive }) => cn('flex min-w-14 flex-col items-center gap-0.5 text-[11px]', isActive || (planning && to === '/board') ? 'text-foreground' : 'text-muted-foreground')}>
       <Icon className="size-5" />
       {label}
     </NavLink>
@@ -124,10 +129,11 @@ function TabBar({ onNew }: { onNew: () => void }) {
   return (
     <nav className="pb-safe flex items-center justify-around border-t bg-sidebar px-2 pt-2">
       {tab('/', Inbox, 'Inbox', true)}
-      {tab('/brain', BookOpen, 'Brain')}
+      {tab('/board', Kanban, 'Board')}
       <button type="button" onClick={onNew} aria-label="New video" className="mb-1 grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground">
         <Plus className="size-6" />
       </button>
+      {tab('/brain', BookOpen, 'Brain')}
       {tab('/server', Server, 'Server')}
     </nav>
   );

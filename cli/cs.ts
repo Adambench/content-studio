@@ -7,7 +7,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import type { Brain, ClaudeCall, Job, Page, ThreadItem, Video, VideoDetail, VideoSummary } from '../shared/types.ts';
+import type { Brain, ClaudeCall, Job, Page, Plan, Series, ThreadItem, Video, VideoDetail, VideoSummary } from '../shared/types.ts';
 
 const HELP = `cs — Content Studio from the terminal
 
@@ -21,6 +21,11 @@ const HELP = `cs — Content Studio from the terminal
   cs videos [page]                    by status, newest first
   cs video <video>                    folder, files, versions, notes, the last of the thread
   cs new <page> "<what I want>" [--kind talking-head|voiceover|carousel|ugc|explainer|graded] [--no-go]
+  cs idea <page> "<title>" [--stage idea|writing|film] [--series <series>] [--episode n] [--on YYYY-MM-DD] [--script <file>]
+                                      a card on the board; nothing runs. The file: what I say, then "## Notes"
+  cs plan <video> [the same flags]    move or change one
+  cs script <video> [file]            print its script, or write it from a file
+  cs series [page] · cs series new <page> "<name>" [--about <file>] · cs series about <series> <file>
   cs add <video> <file…> [--role take|voice|proof|product|broll|logo|reference] [--make]
   cs say <video> "<message>"          Claude starts on it           (--wait to follow it)
   cs go <video> · cs fix <video> · cs stop <video>
@@ -87,6 +92,25 @@ async function videoId(q: string | undefined): Promise<string> {
   return hits[0]!.id;
 }
 
+async function seriesOf(q: string): Promise<Series> {
+  const hits = (await api<Series[]>('/api/series')).filter((s) => s.id.startsWith(q) || s.name.toLowerCase().startsWith(q.toLowerCase()));
+  if (hits.length !== 1) throw new Error(hits.length ? `"${q}" matches ${hits.map((s) => s.name).join(', ')}` : `No series "${q}"`);
+  return hits[0]!;
+}
+
+/** Stage, series, episode, day and script, as given; what isn't given stays. */
+async function planIt(id: string, o: { stage?: string; series?: string; episode?: string; on?: string; script?: string }) {
+  const patch = {
+    ...(o.stage && { plan: o.stage as Plan }),
+    ...(o.series && { seriesId: o.series === 'none' ? null : (await seriesOf(o.series)).id }),
+    ...(o.episode && { episode: Number(o.episode) }),
+    ...(o.on && { plannedFor: o.on === 'none' ? null : o.on }),
+  };
+  if (o.script) await api(`/api/videos/${id}/script`, { method: 'PUT', body: { text: readFileSync(o.script, 'utf8') } });
+  if (Object.keys(patch).length) await api(`/api/videos/${id}`, { method: 'PATCH', body: patch });
+  return (await api<VideoDetail>(`/api/videos/${id}`)).video;
+}
+
 const line = (v: VideoSummary) => `${short(v.id)} ${v.status.padEnd(6)} ${v.title}${v.reason ? ` — ${v.reason}` : ''}`;
 
 function itemLine(i: ThreadItem): string {
@@ -114,6 +138,8 @@ async function main() {
   const wait = flag('wait') === 'true';
   const all = flag('all') === 'true';
   const opt = { kind: flag('kind'), role: flag('role'), color: flag('color'), seconds: flag('seconds'), input: flag('input'), cpu: flag('cpu') === 'true', mode: flag('mode'), noGo: flag('no-go') === 'true', make: flag('make') === 'true' };
+  const plan = { stage: flag('stage'), series: flag('series'), episode: flag('episode'), on: flag('on'), script: flag('script') };
+  const about = flag('about');
   const [cmd, ...rest] = args;
   switch (cmd) {
     case undefined:
@@ -144,7 +170,7 @@ async function main() {
     case 'videos': {
       const q = rest[0] ? `?pageId=${await pageId(rest[0])}` : '';
       const vs = await api<VideoSummary[]>(`/api/videos${q}`);
-      for (const s of ['turn', 'making', 'ready', 'posted'] as const) for (const v of vs.filter((x) => x.status === s)) console.log(line(v));
+      for (const s of ['plan', 'turn', 'making', 'ready', 'posted'] as const) for (const v of vs.filter((x) => x.status === s)) console.log(line(v));
       return;
     }
     case 'video': {
@@ -161,6 +187,36 @@ async function main() {
       const text = words.join(' ');
       const v = await api<VideoSummary>('/api/videos', { body: { pageId: await pageId(b ?? ''), text, kind: opt.kind ?? 'auto', go: !opt.noGo } });
       return console.log(line(v));
+    }
+    case 'idea': {
+      const [p, ...words] = rest;
+      const v = await api<VideoSummary>('/api/videos', { body: { pageId: await pageId(p ?? ''), title: words.join(' '), kind: opt.kind ?? 'auto', plan: plan.stage ?? 'idea', go: false } });
+      return console.log(line(await planIt(v.id, { ...plan, stage: undefined })));
+    }
+    case 'plan':
+      return console.log(line(await planIt(await videoId(rest[0]), plan)));
+    case 'script': {
+      const id = await videoId(rest[0]);
+      if (rest[1]) await planIt(id, { script: rest[1] });
+      return console.log((await api<{ text: string }>(`/api/videos/${id}/script`)).text.trimEnd() || '(no script)');
+    }
+    case 'series': {
+      if (rest[0] === 'new') {
+        const s = await api<Series>('/api/series', { body: { pageId: await pageId(rest[1] ?? ''), name: rest[2], about: about ? readFileSync(about, 'utf8').trim() : '' } });
+        return console.log(`${short(s.id)} ${s.name}`);
+      }
+      if (rest[0] === 'about') {
+        const s = await seriesOf(rest[1] ?? '');
+        await api(`/api/series/${s.id}`, { method: 'PATCH', body: { about: readFileSync(rest[2]!, 'utf8').trim() } });
+        return console.log(`${short(s.id)} ${s.name}: saved`);
+      }
+      const p = rest[0] ? await pageId(rest[0]) : null;
+      const vs = await api<VideoSummary[]>('/api/videos');
+      for (const s of (await api<Series[]>('/api/series')).filter((x) => !p || x.pageId === p)) {
+        console.log(`${short(s.id)} ${s.name}${s.about ? `\n${s.about.replace(/^/gm, '  | ')}` : ''}`);
+        for (const v of vs.filter((x) => x.seriesId === s.id).sort((a, b) => (a.episode ?? 1e9) - (b.episode ?? 1e9))) console.log(`  ${v.episode ?? '-'}. ${line(v)}`);
+      }
+      return;
     }
     case 'add': {
       const [q, ...files] = rest;
