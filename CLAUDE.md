@@ -27,7 +27,7 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
   a video ("Add & make"), background uploads, saving to the gallery.
 
 **Never render on the laptop** (my rule, 2026-12-03): renders, sample and test videos and `npm test` (it makes small
-videos) run on ai-server, which has the GPU. Code that isn't deployed yet: `rsync` the repo (without `node_modules`,
+videos) run on ai-server, which has the GPU. The one exception: my own export from Kdenlive. Code that isn't deployed yet: `rsync` the repo (without `node_modules`,
 `.git`, `web`, `mobile`) to `ai-server:/tmp/cs-try`, link `~/content-studio`'s `node_modules` and
 `server/node_modules` into it, and run there. Never in the live checkout.
 
