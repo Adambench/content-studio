@@ -26,6 +26,11 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 - **Phone**: the Android app, a thin shell that loads the live app from ai-server (`mobile/`): gallery share →
   a video ("Add & make"), background uploads, saving to the gallery.
 
+**Never render on the laptop** (my rule, 2026-12-03): renders, sample and test videos and `npm test` (it makes small
+videos) run on ai-server, which has the GPU. Code that isn't deployed yet: `rsync` the repo (without `node_modules`,
+`.git`, `web`, `mobile`) to `ai-server:/tmp/cs-try`, link `~/content-studio`'s `node_modules` and
+`server/node_modules` into it, and run there. Never in the live checkout.
+
 ## Layout
 
 - `server/` — Fastify + `node:sqlite`, run straight from TypeScript by Node's type stripping (no build): erasable
@@ -103,7 +108,8 @@ PLAN.md has the decisions (*The app*), parts, targets and phases; read only the 
 
 ## Commands
 
-- `npm run dev` (server on 8787 + Vite on 5173), `npm run typecheck`, `npm test`
+- `npm run dev` (server on 8787 + Vite on 5173; no renders there), `npm run typecheck`, `npm test` (on ai-server, see
+  *Where things run*)
 - `npm run deploy` — push and restart on ai-server (the first time it runs `scripts/setup-server.sh` there)
 - `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `idea`, `plan`, `script`,
   `series` (cards before Claude starts), `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,

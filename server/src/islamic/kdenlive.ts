@@ -60,7 +60,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,Inter,134,&H00FFFFFF,&H00A8A8A8,&H00101010,&H80000000,-1,0,0,0,100,100,-2,0,1,2,3,5,90,90,0,1
+Style: Default,Inter,87,&H00FFFFFF,&H00A8A8A8,&H00101010,&H80000000,0,0,0,0,100,100,-1,0,1,1,2,5,170,170,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

@@ -3,7 +3,12 @@
 // (window.LOOK, made by server/src/islamic/picture.ts); the footage is one muted video under the page. No network,
 // no randomness.
 const cam = document.getElementById('cam');
-const W = captions({});
+// Small, quiet type: the place is what's looked at.
+const W = captions({
+  weight: 500, tracking: '-.012em', pad: 170, soft: 0.42, top: 862, arabicBottom: 1140,
+  shadow: 'text-shadow:0 1px 18px #000a,0 1px 3px #0007',
+  sizes: { short: 72, normal: 72, quote: 64, counted: 52, source: 34, arabic: 76 },
+});
 
 // ---- each place slowly comes nearer, or goes away ----
 const cuts = D.cuts ?? [];

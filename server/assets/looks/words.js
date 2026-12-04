@@ -6,6 +6,8 @@ function captions(style) {
     family: 'Inter', weight: 600, tracking: '-.035em', color: '#fff', gold: '#ffd98a', soft: 0.38, pad: 96,
     shadow: 'text-shadow:0 2px 26px #000b,0 0 4px #0008',
     top: 820, countedTop: 1230, sourceTop: 1440, arabicBottom: 1190, countTop: 560, scale: 1,
+    // Type sizes: a phrase of one or two words, any other, a quote's, a counted one, the source, the Arabic at most.
+    sizes: { short: 128, normal: 112, quote: 92, counted: 74, source: 38, arabic: 92 },
     ...style,
   };
   const FONT = `'${s.family}','Noto Naskh Arabic',${s.family === 'Inter' ? 'sans-serif' : 'serif'}`;
@@ -45,7 +47,7 @@ function captions(style) {
     const next = phrases[i + 1];
     // It stays while I pause, but not for long after my last word.
     const until = next ? next.s - 0.1 : D.card ? DUR : p.e + 1.2;
-    const size = Math.round((p.counted ? 74 : p.unit.quote ? 92 : p.w.length <= 2 ? 128 : 112) * s.scale);
+    const size = Math.round(s.sizes[p.counted ? 'counted' : p.unit.quote ? 'quote' : p.w.length <= 2 ? 'short' : 'normal'] * s.scale);
     const d = el(p.w.map((w) => `<span style="display:inline-block">${esc(w[0])}</span>`).join(' '), `top:${p.counted ? s.countedTop : s.top}px;padding:0 ${s.pad}px;font:${s.weight} ${size}px/1.12 ${FONT};letter-spacing:${s.tracking};color:${s.color};text-wrap:balance;${s.shadow}`);
     const spans = [...d.children];
     items.push((t) => {
@@ -67,7 +69,7 @@ function captions(style) {
     const next = D.units[u + 1];
     const b = Math.min(unit.words[unit.words.length - 1][2] + 0.9, next ? next.words[0][1] : DUR);
     const show = (d) => items.push((t) => (d.style.opacity = out(pr(t, a, a + 0.5)) * (1 - pr(t, b - 0.3, b))));
-    show(el(esc(unit.quote.citation), `top:${s.sourceTop}px;font:500 38px/1.3 ${FONT};color:${s.color};${s.shadow}`));
+    show(el(esc(unit.quote.citation), `top:${s.sourceTop}px;font:500 ${s.sizes.source}px/1.3 ${FONT};color:${s.color};${s.shadow}`));
     if (!unit.quote.arabic) return;
     arabicAt.push([a, b]);
     // As large as fits above my words.
@@ -98,7 +100,7 @@ function captions(style) {
       await Promise.all([document.fonts.load(`${s.weight} 99px '${s.family}'`), document.fonts.load(`${s.weight} 99px '${s.family}'`, 'ḥā'), document.fonts.load("500 99px 'Noto Naskh Arabic'", 'ﷺ')]);
       await document.fonts.ready;
       return arabics.map((d) => {
-        let size = 92;
+        let size = s.sizes.arabic;
         for (; size > 40; size -= 4) {
           d.style.fontSize = `${size}px`;
           if (d.offsetHeight <= 500) break;
