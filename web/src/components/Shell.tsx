@@ -1,9 +1,10 @@
 // The frame around every screen: pages and places on the left (laptop) or tabs at the bottom (phone, hidden while a
 // video fills the screen), Ctrl K to jump anywhere, and files shared from the phone's gallery.
 
-import { BookOpen, Inbox, LayoutGrid, Plus, Search, Server } from 'lucide-react';
+import { BookOpen, ChevronRight, Inbox, LayoutGrid, Plus, Search, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import type { Page } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { lastPage } from '@/lib/plan';
@@ -84,11 +85,7 @@ function Sidebar({ onPalette, onNew }: { onPalette: () => void; onNew: () => voi
       <Place to="/" end icon={Inbox} label="Inbox" count={turn()} />
       <div className="px-2.5 pt-4 pb-1 text-[11px] tracking-wider text-muted-foreground uppercase">Pages</div>
       {(pages.data ?? []).map((b) => (
-        <NavLink key={b.id} to={`/p/${b.id}`} className={({ isActive }) => cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground', isActive && 'bg-sidebar-accent text-foreground')}>
-          <span className="size-2 rounded-full" style={{ background: b.color }} />
-          <span className="min-w-0 flex-1 truncate">{b.name}</span>
-          {turn(b.id) > 0 && <span className="font-mono text-xs text-you">{turn(b.id)}</span>}
-        </NavLink>
+        <PageTree key={b.id} page={b} waiting={turn(b.id)} />
       ))}
       <button type="button" onClick={openNewPage} className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground">
         <Plus className="size-3.5" /> New page
@@ -103,6 +100,55 @@ function Sidebar({ onPalette, onNew }: { onPalette: () => void; onNew: () => voi
         </div>
       </div>
     </aside>
+  );
+}
+
+const SECTIONS = [
+  ['', 'Videos'],
+  ['board', 'Board'],
+  ['calendar', 'Calendar'],
+  ['series', 'Series'],
+  ['brain', 'Knowledge'],
+] as const;
+
+/** A page that opens and closes: its videos, board, calendar, series and knowledge. Kept as I left it. */
+function PageTree({ page, waiting }: { page: Page; waiting: number }) {
+  const { pathname } = useLocation();
+  const key = `cs-open-${page.id}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== '0';
+    } catch {
+      return true;
+    }
+  });
+  const toggle = () => {
+    setOpen(!open);
+    try {
+      localStorage.setItem(key, open ? '0' : '1');
+    } catch {
+      // Remembering is a convenience.
+    }
+  };
+  const here = pathname.startsWith(`/p/${page.id}`);
+  return (
+    <div className="flex flex-col">
+      <button type="button" onClick={toggle} aria-expanded={open} className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-foreground', here ? 'text-foreground' : 'text-muted-foreground')}>
+        <span className="size-2 rounded-full" style={{ background: page.color }} />
+        <span className="min-w-0 flex-1 truncate">{page.name}</span>
+        {waiting > 0 && <span className="font-mono text-xs text-you">{waiting}</span>}
+        <ChevronRight className={cn('size-3.5 transition-transform', open && 'rotate-90')} />
+      </button>
+      {open && (
+        <div className="mb-1 ml-[17px] flex flex-col border-l pl-2">
+          {SECTIONS.map(([to, label]) => (
+            <NavLink key={to} to={`/p/${page.id}${to ? `/${to}` : ''}`} end={!to} className={({ isActive }) => cn('rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground', isActive && 'bg-sidebar-accent text-foreground')}>
+              {label}
+            </NavLink>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

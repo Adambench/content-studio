@@ -19,7 +19,7 @@ const TABS = [
   ['board', 'Board'],
   ['calendar', 'Calendar'],
   ['series', 'Series'],
-  ['brain', 'Brain'],
+  ['brain', 'Knowledge'],
 ] as const;
 
 export function PageLayout() {
@@ -42,7 +42,7 @@ export function PageLayout() {
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex flex-col gap-2 border-b px-4 pt-3 md:px-6">
+      <header className="flex flex-col gap-2 border-b px-4 pt-3 md:py-3 md:px-6">
         {phone && (
           <nav aria-label="Pages" className="-mx-4 flex gap-1.5 overflow-x-auto px-4">
             {(pages.data ?? []).map((p) => (
@@ -60,7 +60,7 @@ export function PageLayout() {
             <Settings2 /> Setup
           </Button>
         </div>
-        <nav aria-label={page.name} className="flex justify-between text-sm md:justify-start md:gap-6">
+        <nav aria-label={page.name} className="flex justify-between border-b-0 text-sm md:hidden">
           {TABS.map(([to, label]) => (
             <NavLink key={to} to={`/p/${page.id}${to ? `/${to}` : ''}`} end={!to} replace={phone} className={({ isActive }) => cn('-mb-px border-b-2 pb-2', isActive ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
               {label}

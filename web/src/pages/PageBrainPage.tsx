@@ -41,7 +41,7 @@ function sections(text: string) {
   });
 }
 
-function Brief({ b }: { b: PageBrain }) {
+export function Brief({ b }: { b: PageBrain }) {
   const act = useBrainActions();
   const [editing, setEditing] = useState<{ heading: string; body: string } | null>(null);
   const parts = sections(b.text);

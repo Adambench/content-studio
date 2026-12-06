@@ -11,6 +11,7 @@ import { bytes, secs } from '@/lib/format';
 import { keys, useBrain, useBrainActions, useScript, useVideoActions } from '@/lib/queries';
 import { useUploads } from '@/lib/uploads';
 import { cn } from '@/lib/utils';
+import { Brief } from '@/pages/PageBrainPage';
 import { TerminalView } from '../TerminalView';
 
 /** script.md: what I say, then ## Notes. Saved as I type; an edit of Claude's shows unless I'm in the middle of mine. */
@@ -53,28 +54,11 @@ export function ScriptTab({ videoId, wide }: { videoId: string; wide?: boolean }
 export function BriefTab({ detail }: { detail: VideoDetail }) {
   const qc = useQueryClient();
   const brain = useBrain();
-  const act = useBrainActions();
-  const pageId = detail.video.pageId;
-  const [text, setText] = useState<string | null>(null);
-  const server = brain.data?.pages.find((b) => b.pageId === pageId)?.text ?? '';
+  const mine = brain.data?.pages.find((b) => b.pageId === detail.video.pageId);
   // Claude edits the file itself: read it again as its work comes in.
   const last = detail.thread.at(-1)?.id;
   useEffect(() => void qc.invalidateQueries({ queryKey: keys.brain }), [qc, last]);
-  useEffect(() => setText(null), [server]);
-  const value = text ?? server;
-  const dirty = text !== null && text !== server;
-  return (
-    <div className="flex h-full flex-col gap-2">
-      <textarea
-        value={value}
-        onChange={(e) => setText(e.currentTarget.value)}
-        onBlur={() => dirty && act.writePage.mutate({ pageId, text: value })}
-        className="min-h-0 flex-1 resize-none rounded-xl border bg-card p-3 font-mono text-xs leading-relaxed outline-none focus:border-foreground/25"
-        aria-label="The page's brief"
-      />
-      <p className="text-xs text-muted-foreground">{dirty ? 'Saved when you click away.' : 'The page’s CLAUDE.md: every video’s Claude reads it. Its look is in kit/.'}</p>
-    </div>
-  );
+  return mine ? <Brief b={mine} /> : null;
 }
 
 const icon = (i: Input) => (i.kind === 'video' ? FileVideo : i.kind === 'audio' ? FileAudio : i.kind === 'image' ? FileImage : FileText);

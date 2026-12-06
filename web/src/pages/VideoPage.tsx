@@ -180,6 +180,8 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
       {tab === 'terminal' && <TerminalTab detail={detail} />}
     </div>
   );
+  // A page's setup with nothing to watch yet is only a conversation: no player, timeline or versions.
+  const talk = isPage && !version;
   const dock = tab !== 'terminal' && <Dock detail={detail} onAttach={() => void attach()} />;
   const hidden = <input ref={fileInput} type="file" multiple hidden accept="video/*,audio/*,image/*" onChange={(e) => (e.currentTarget.files?.length ? uploadFiles(v.id, [...e.currentTarget.files]) : undefined)} />;
   const approveLabel = v.status === 'ready' || v.status === 'posted' ? 'Post' : `Approve v${version?.n ?? ''}`;
@@ -241,15 +243,15 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
     );
 
   return (
-    <div className="relative grid h-full grid-cols-[minmax(0,1fr)_minmax(340px,400px)] grid-rows-[auto_minmax(0,1fr)]" {...drop}>
+    <div className={cn('relative grid h-full grid-rows-[auto_minmax(0,1fr)]', talk ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_minmax(340px,400px)]')} {...drop}>
       {hidden}
-      <header className="col-span-2 flex min-w-0 items-center gap-2 border-b px-3 py-2">
+      <header className={cn('flex min-w-0 items-center gap-2 border-b px-3 py-2', !talk && 'col-span-2')}>
         <Button size="icon" variant="ghost" onClick={() => navigate(home)} aria-label={isPage ? 'Back to the page' : 'Back to the inbox'}>
           <ArrowLeft />
         </Button>
         <span className="size-2 shrink-0 rounded-full" style={{ background: page?.color }} />
         {isPage ? (
-          page && <Title key={page.name} value={page.name} onSave={(name) => updatePage.mutate({ id: page.id, name })} />
+          page && <><span className="shrink-0 text-sm text-muted-foreground">Setup ·</span><Title key={page.name} value={page.name} onSave={(name) => updatePage.mutate({ id: page.id, name })} /></>
         ) : (
           <>
             <span className="shrink-0 text-sm text-muted-foreground">{page?.name}</span>
@@ -257,7 +259,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
             <Title value={v.title} onSave={(title) => act.update.mutate({ title })} />
           </>
         )}
-        <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">{KIND_LABEL[v.kind]}</span>
+        {!isPage && <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">{KIND_LABEL[v.kind]}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {detail.versions.length > 0 && (
             <div className="flex rounded-lg border p-0.5" role="group" aria-label="Versions">
@@ -294,7 +296,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
           )}
         </div>
       </header>
-      <section className="flex min-h-0 min-w-0 flex-col gap-3 p-4">
+      <section className={cn('flex min-h-0 min-w-0 flex-col gap-3 p-4', talk && 'hidden')}>
         {!isPage && <PlanRow detail={detail} className={writing ? 'mx-auto w-full max-w-3xl' : ''} />}
         <div className="min-h-0 flex-1">
           {writing ? <ScriptTab videoId={v.id} wide /> : <Stage detail={detail} onGo={() => act.go.mutate()} />}
@@ -302,7 +304,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
         {version && version.kind === 'video' && <Transport onCompare={flip} onNote={focusNote} canCompare={detail.versions.length > 1} />}
         <Timeline version={version} notes={detail.notes} />
       </section>
-      <aside className="flex min-h-0 flex-col border-l">
+      <aside className={cn('flex min-h-0 flex-col', talk ? 'mx-auto w-full max-w-3xl' : 'border-l')}>
         {tabs}
         {writing && <BeforeBar detail={detail} onGo={() => act.go.mutate()} />}
         {body}

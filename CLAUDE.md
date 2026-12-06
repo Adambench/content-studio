@@ -46,7 +46,7 @@ videos) run on ai-server, which has the GPU. The one exception: my own export fr
   `takes.ts` = the last full take of each line, `room-noise.ts`, `picture.ts` + `assets/looks/` = the drawing, one file
   per look plus `common.js` and `words.js` (the words over a picture), `scenery.ts` = the places behind the words, `kdenlive.ts` = the parts of a Kdenlive project).
 - `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox; each
-  page under `/p/:pageId` with its own tabs (`PageLayout`): Videos, Board, Calendar, Series (`lib/plan.ts`), Brain
+  page under `/p/:pageId` as a sidebar dropdown (`PageTree` in `Shell.tsx`, open state kept): Videos, Board, Calendar, Series (`lib/plan.ts`), Knowledge; a page's setup is a plain conversation (no player)
   (its lessons and its CLAUDE.md as sections, `PageBrainPage`) — nothing planned is shown for all pages at once; video
   page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Server,
   the studio-wide Brain (lessons for every page, halal, market,
