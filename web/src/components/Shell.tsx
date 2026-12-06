@@ -1,14 +1,14 @@
 // The frame around every screen: pages and places on the left (laptop) or tabs at the bottom (phone, hidden while a
 // video fills the screen), Ctrl K to jump anywhere, and files shared from the phone's gallery.
 
-import { BookOpen, ChevronRight, Inbox, LayoutGrid, Plus, Search, Server } from 'lucide-react';
+import { BookOpen, CalendarDays, ChevronRight, Film, Inbox, Kanban, ListOrdered, LayoutGrid, Plus, Search, Server } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import type { Page } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { lastPage } from '@/lib/plan';
-import { usePages, useSystem, useVideos } from '@/lib/queries';
+import { usePages, useSystem, useUpdatePage, useVideos } from '@/lib/queries';
 import { usePhone } from '@/lib/usePhone';
 import { cn } from '@/lib/utils';
 import { NewPageDialog, openNewPage } from './NewPage';
@@ -84,8 +84,8 @@ function Sidebar({ onPalette, onNew }: { onPalette: () => void; onNew: () => voi
       </Button>
       <Place to="/" end icon={Inbox} label="Inbox" count={turn()} />
       <div className="px-2.5 pt-4 pb-1 text-[11px] tracking-wider text-muted-foreground uppercase">Pages</div>
-      {(pages.data ?? []).map((b) => (
-        <PageTree key={b.id} page={b} waiting={turn(b.id)} />
+      {(pages.data ?? []).map((b, i, all) => (
+        <PageTree key={b.id} page={b} waiting={turn(b.id)} all={all} index={i} />
       ))}
       <button type="button" onClick={openNewPage} className="flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground">
         <Plus className="size-3.5" /> New page
@@ -104,16 +104,18 @@ function Sidebar({ onPalette, onNew }: { onPalette: () => void; onNew: () => voi
 }
 
 const SECTIONS = [
-  ['', 'Videos'],
-  ['board', 'Board'],
-  ['calendar', 'Calendar'],
-  ['series', 'Series'],
-  ['brain', 'Knowledge'],
+  ['', 'Videos', Film],
+  ['board', 'Board', Kanban],
+  ['calendar', 'Calendar', CalendarDays],
+  ['series', 'Series', ListOrdered],
+  ['brain', 'Knowledge', BookOpen],
 ] as const;
 
 /** A page that opens and closes: its videos, board, calendar, series and knowledge. Kept as I left it. */
-function PageTree({ page, waiting }: { page: Page; waiting: number }) {
+function PageTree({ page, waiting, all, index }: { page: Page; waiting: number; all: Page[]; index: number }) {
   const { pathname } = useLocation();
+  const update = useUpdatePage();
+  const [over, setOver] = useState(false);
   const key = `cs-open-${page.id}`;
   const [open, setOpen] = useState(() => {
     try {
@@ -132,8 +134,27 @@ function PageTree({ page, waiting }: { page: Page; waiting: number }) {
   };
   const here = pathname.startsWith(`/p/${page.id}`);
   return (
-    <div className="flex flex-col">
-      <button type="button" onClick={toggle} aria-expanded={open} className={cn('flex items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-foreground', here ? 'text-foreground' : 'text-muted-foreground')}>
+    <div
+      className={cn('flex flex-col rounded-lg', over && 'ring-1 ring-you')}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('text/page')) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        setOver(false);
+        const from = all.findIndex((p) => p.id === e.dataTransfer.getData('text/page'));
+        if (from < 0 || from === index) return;
+        // Dropped on a page: take its place; the others move over.
+        const before = from < index ? all[index] : all[index - 1];
+        const after = from < index ? all[index + 1] : all[index];
+        const lo = before?.position ?? (after ? after.position - 1000 : 0);
+        const hi = after?.position ?? lo + 1000;
+        update.mutate({ id: all[from]!.id, position: (lo + hi) / 2 });
+      }}
+    >
+      <button type="button" draggable onDragStart={(e) => e.dataTransfer.setData('text/page', page.id)} onClick={toggle} aria-expanded={open} className={cn('flex cursor-grab items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-sm hover:bg-sidebar-accent hover:text-foreground', here ? 'text-foreground' : 'text-muted-foreground')}>
         <span className="size-2 rounded-full" style={{ background: page.color }} />
         <span className="min-w-0 flex-1 truncate">{page.name}</span>
         {waiting > 0 && <span className="font-mono text-xs text-you">{waiting}</span>}
@@ -141,9 +162,9 @@ function PageTree({ page, waiting }: { page: Page; waiting: number }) {
       </button>
       {open && (
         <div className="mb-1 ml-[17px] flex flex-col border-l pl-2">
-          {SECTIONS.map(([to, label]) => (
-            <NavLink key={to} to={`/p/${page.id}${to ? `/${to}` : ''}`} end={!to} className={({ isActive }) => cn('rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground', isActive && 'bg-sidebar-accent text-foreground')}>
-              {label}
+          {SECTIONS.map(([to, label, Icon]) => (
+            <NavLink key={to} to={`/p/${page.id}${to ? `/${to}` : ''}`} end={!to} className={({ isActive }) => cn('flex items-center gap-2.5 rounded-md px-2.5 py-1 text-sm text-muted-foreground hover:text-foreground', isActive && 'bg-sidebar-accent text-foreground')}>
+              <Icon className="size-4" /> {label}
             </NavLink>
           ))}
         </div>

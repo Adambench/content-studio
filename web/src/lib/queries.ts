@@ -76,7 +76,7 @@ export function useSeriesActions() {
 export function useUpdatePage() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { id: string; name?: string; color?: string }) => api<Page>(`/api/pages/${v.id}`, { method: 'PATCH', body: { name: v.name, color: v.color } }),
+    mutationFn: (v: { id: string; name?: string; color?: string; position?: number }) => api<Page>(`/api/pages/${v.id}`, { method: 'PATCH', body: { name: v.name, color: v.color, position: v.position } }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.pages });
       void qc.invalidateQueries({ queryKey: keys.brain });
