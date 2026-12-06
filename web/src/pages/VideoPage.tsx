@@ -67,7 +67,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   // A page's setup: the same studio, but what's made is the page (its brief and look), approved once, never posted.
   const isPage = v.kind === 'page';
   const updatePage = useUpdatePage();
-  const home = isPage ? `/p/${v.pageId}` : v.plan ? '/board' : '/';
+  const home = isPage ? `/p/${v.pageId}` : v.plan ? `/p/${v.pageId}/board` : '/';
   const [tab, setTab] = useState<Tab>(v.plan && phone ? 'script' : 'thread');
   const [rail, setRail] = useState(false);
   const [post, setPost] = useState(false);

@@ -45,10 +45,12 @@ videos) run on ai-server, which has the GPU. The one exception: my own export fr
   word `script.ts`, the week's file `week.ts`, and the video from my voice: `voice-video.ts` = the `voice` job,
   `takes.ts` = the last full take of each line, `room-noise.ts`, `picture.ts` + `assets/looks/` = the drawing, one file
   per look plus `common.js` and `words.js` (the words over a picture), `scenery.ts` = the places behind the words, `kdenlive.ts` = the parts of a Kdenlive project).
-- `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox, Board,
-  Calendar, Series (`lib/plan.ts`, `PlanHeader`), video
-  page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Brain, Server,
-  Ctrl K palette, share sheet. `usePhone()` for the phone layout.
+- `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox; each
+  page under `/p/:pageId` with its own tabs (`PageLayout`): Videos, Board, Calendar, Series (`lib/plan.ts`), Brain
+  (its lessons and its CLAUDE.md as sections, `PageBrainPage`) — nothing planned is shown for all pages at once; video
+  page (`components/video/`: Stage, Timeline, Thread, Dock, Tabs, PostSheet, `player.ts` store), Server,
+  the studio-wide Brain (lessons for every page, halal, market,
+  skills), Ctrl K palette, share sheet. `usePhone()` for the phone layout.
 - `cli/cs.ts` — the app from the terminal.
 - `shared/` — types for every side (`types.ts`), plain data only.
 - `mobile/` — Capacitor 8 Android shell (`server.url` = ai-server; `shell/` = the offline page): `StudioPlugin`

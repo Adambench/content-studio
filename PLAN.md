@@ -51,6 +51,9 @@ convenience and power". The clickable mock it was decided on: https://claude.ai/
   Ready to film are set by hand; Making · Your turn · Ready to post follow the video. A card's script and notes are its
   `script.md`, saved as I type; a day is when I mean to post (nothing is scheduled or published). A series is a name, an
   About every episode follows, and numbered episodes. Posting to Instagram from the app: not wanted.
+- **Everything planned is per page** (2026-12-05, my call: one board for all pages and one list of every page's brief
+  were bad): each page has its tabs Videos · Board · Calendar · Series · Brain. The studio-wide Brain keeps only what
+  holds for every page; the Inbox stays across pages.
 - **Inbox** instead of a board: one box ("What are we making?": type, speak, drop takes, pick the page), Claude's
   ideas for today, then videos by status (Your turn, Making, Ready to post, Posted). Status is never set by hand.
 - **Studio** per video: the video in the middle, the thread on the right (Thread, Script, Files, Terminal). Pause

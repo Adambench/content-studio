@@ -1,10 +1,10 @@
-// Home: one box to start something, then my videos by what they need. Your turn first; status is never set by hand.
+// Home, and a page's Videos tab: one box to start something, then my videos by what they need. Your turn first; status is never set by hand.
 
-import { ArrowUp, ChevronDown, Kanban, Paperclip, Plus, Settings2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, Paperclip, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { KIND_LABEL, KINDS, type Kind, type Page, type Video, type VideoSummary } from '@shared/types';
+import { KIND_LABEL, KINDS, type Kind, type Page, type VideoSummary } from '@shared/types';
 import { NewPageForm, openNewPage } from '@/components/NewPage';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -30,7 +30,6 @@ export function InboxPage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-6 md:px-8">
-        {page && <PageHeader page={page} />}
         <Composer pages={pages.data ?? []} fixedPage={page ?? null} />
         {videos.isPending && <Spinner className="mx-auto" />}
         <Section title="Your turn" list={by('turn')} pages={pages.data ?? []} />
@@ -267,24 +266,6 @@ export function Composer({ pages, fixedPage }: { pages: Page[]; fixedPage: Page 
           <ArrowUp className="size-4" />
         </Button>
       </div>
-    </div>
-  );
-}
-
-/** A page's own view: its name, and its setup (where Claude and I decide who it is, how it talks and looks). */
-function PageHeader({ page }: { page: Page }) {
-  const navigate = useNavigate();
-  const setup = async () => navigate(`/v/${page.setupId ?? (await api<Video>(`/api/pages/${page.id}/setup`, { body: {} })).id}`);
-  return (
-    <div className="flex items-center gap-2">
-      <span className="size-2.5 rounded-full" style={{ background: page.color }} />
-      <span className="text-lg font-semibold">{page.name}</span>
-      <Button size="sm" variant="outline" className="ml-auto" onClick={() => navigate(`/board?page=${page.id}`)}>
-        <Kanban /> Board
-      </Button>
-      <Button size="sm" variant="outline" onClick={() => void setup().catch((err: Error) => toast.error(err.message))}>
-        <Settings2 /> Setup
-      </Button>
     </div>
   );
 }

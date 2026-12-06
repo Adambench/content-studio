@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router';
+import { PageLayout } from '@/components/PageLayout';
 import { Shell } from '@/components/Shell';
 import { Toaster } from '@/components/ui/sonner';
 import { ApiError, api, loadSavedToken } from '@/lib/api';
@@ -13,6 +14,7 @@ import { BrainPage } from '@/pages/BrainPage';
 import { BoardPage } from '@/pages/BoardPage';
 import { CalendarPage } from '@/pages/CalendarPage';
 import { InboxPage } from '@/pages/InboxPage';
+import { PageBrainPage } from '@/pages/PageBrainPage';
 import { SeriesPage } from '@/pages/SeriesPage';
 import { ServerPage } from '@/pages/ServerPage';
 import { SignInPage } from '@/pages/SignInPage';
@@ -23,11 +25,18 @@ const router = createBrowserRouter([
     element: <Shell />,
     children: [
       { path: '/', element: <InboxPage /> },
-      { path: '/p/:pageId', element: <InboxPage /> },
+      {
+        path: '/p/:pageId',
+        element: <PageLayout />,
+        children: [
+          { index: true, element: <InboxPage /> },
+          { path: 'board', element: <BoardPage /> },
+          { path: 'calendar', element: <CalendarPage /> },
+          { path: 'series', element: <SeriesPage /> },
+          { path: 'brain', element: <PageBrainPage /> },
+        ],
+      },
       { path: '/v/:videoId', element: <VideoPage /> },
-      { path: '/board', element: <BoardPage /> },
-      { path: '/calendar', element: <CalendarPage /> },
-      { path: '/series', element: <SeriesPage /> },
       { path: '/brain', element: <BrainPage /> },
       { path: '/server', element: <ServerPage /> },
       { path: '*', element: <InboxPage /> },

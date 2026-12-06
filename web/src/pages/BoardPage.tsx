@@ -1,11 +1,11 @@
-// The board: every idea and video in the column it's in. I move cards between the first three (Idea, Writing, Ready to
+// A page's board: every idea and video in the column it's in. I move cards between the first three (Idea, Writing, Ready to
 // film); once Claude makes one, its column follows its status by itself. On the phone, one column at a time.
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { PLAN_LABEL, PLANS, type Page, type Plan, type Series, type VideoSummary } from '@shared/types';
-import { AddLine, PlanHeader } from '@/components/PlanHeader';
+import { PLAN_LABEL, PLANS, type Plan, type Series, type VideoSummary } from '@shared/types';
+import { AddLine } from '@/components/AddLine';
 import { Spinner } from '@/components/ui/spinner';
 import { ago } from '@/lib/format';
 import { dayLabel, usePlanPage, usePlanVideos } from '@/lib/plan';
@@ -17,8 +17,8 @@ type Column = { key: string; label: string; plan: Plan | null; list: VideoSummar
 
 export function BoardPage() {
   const phone = usePhone();
-  const { pages, page, pick } = usePlanPage();
-  const { pending, list } = usePlanVideos(page?.id ?? null);
+  const page = usePlanPage();
+  const { pending, list } = usePlanVideos(page?.id);
   const series = useSeries();
   const create = useCreateVideo();
   const patch = usePatchVideo();
@@ -56,7 +56,7 @@ export function BoardPage() {
 
   const cards = (col: Column) => (
     <>
-      {col.plan === 'idea' && <AddLine placeholder="New idea" pages={pages} page={page} onAdd={(title, pageId) => create.mutate({ pageId, title, plan: 'idea', go: false })} />}
+      {col.plan === 'idea' && <AddLine placeholder="New idea" onAdd={(title) => page && create.mutate({ pageId: page.id, title, plan: 'idea', go: false })} />}
       {col.list.slice(0, col.key === 'posted' ? 20 : undefined).map((v) => (
         <div
           key={v.id}
@@ -80,7 +80,7 @@ export function BoardPage() {
           }}
           className={cn('rounded-xl', over === v.id && drag !== v.id && 'shadow-[0_-2px_0_0_var(--you)]', drag === v.id && 'opacity-40')}
         >
-          <BoardCard v={v} page={pages.find((p) => p.id === v.pageId)} showPage={!page} series={series.data?.find((s) => s.id === v.seriesId)} />
+          <BoardCard v={v} series={series.data?.find((s) => s.id === v.seriesId)} />
         </div>
       ))}
     </>
@@ -89,12 +89,11 @@ export function BoardPage() {
   const open = columns.find((c) => c.key === shown)!;
   return (
     <div className="flex h-full flex-col">
-      <PlanHeader pages={pages} page={page} pick={pick} />
       {pending ? (
         <Spinner className="mx-auto mt-10" />
       ) : phone ? (
         <>
-          <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
+          <div className="flex gap-1.5 overflow-x-auto px-4 py-3">
             {columns.map((c) => (
               <button key={c.key} type="button" onClick={() => setShown(c.key)} aria-pressed={c.key === shown} className={cn('shrink-0 rounded-lg px-2.5 py-1.5 text-sm', c.key === shown ? 'bg-secondary text-foreground' : 'text-muted-foreground')}>
                 {c.label} <span className="font-mono text-xs text-muted-foreground">{c.list.length}</span>
@@ -107,12 +106,12 @@ export function BoardPage() {
           </div>
         </>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 pb-4">
+        <div className="flex min-h-0 flex-1 gap-2 overflow-x-auto px-4 py-3">
           {columns.map((c) => (
             <section
               key={c.key}
               aria-label={c.label}
-              className={cn('flex w-60 shrink-0 flex-col rounded-xl bg-card/40', over === c.key && c.plan && 'bg-card')}
+              className={cn('flex min-w-40 flex-1 basis-0 flex-col rounded-xl bg-card/40', over === c.key && c.plan && 'bg-card')}
               onDragOver={(e) => {
                 if (!drag || !c.plan) return;
                 e.preventDefault();
@@ -135,17 +134,16 @@ export function BoardPage() {
   );
 }
 
-function BoardCard({ v, page, showPage, series }: { v: VideoSummary; page?: Page; showPage: boolean; series?: Series }) {
+function BoardCard({ v, series }: { v: VideoSummary; series?: Series }) {
   const navigate = useNavigate();
   const when = v.postedAt ? ago(v.postedAt) : v.plannedFor ? dayLabel(v.plannedFor) : '';
-  const about = [showPage && page?.name, series && `${series.name}${v.episode != null ? ` · ${v.episode}` : ''}`].filter(Boolean).join(' · ');
+  const about = series ? `${series.name}${v.episode != null ? ` · ${v.episode}` : ''}` : '';
   return (
     <button type="button" onClick={() => navigate(`/v/${v.id}`)} className="flex w-full flex-col gap-1.5 rounded-xl border bg-card p-3 text-left hover:border-foreground/25">
       <span className="line-clamp-3 text-sm leading-snug font-medium">{v.title}</span>
       {(v.status === 'turn' || v.status === 'making') && <span className={cn('line-clamp-2 text-xs', v.status === 'turn' && v.unseen ? 'text-you' : 'text-muted-foreground')}>{v.reason}</span>}
       {(about || when) && (
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          {showPage && <span className="size-1.5 shrink-0 rounded-full" style={{ background: page?.color }} />}
           <span className="min-w-0 flex-1 truncate">{about}</span>
           <span className="shrink-0">{when}</span>
         </span>

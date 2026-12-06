@@ -1,41 +1,39 @@
-// Series: a name, an About every episode follows (Claude gets it with the episode's first run), and the episodes.
+// A page's series: a name, an About every episode follows (Claude gets it with the episode's first run), and the episodes.
 
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import type { Page, Series, VideoSummary } from '@shared/types';
-import { AddLine, PlanHeader } from '@/components/PlanHeader';
+import type { Series, VideoSummary } from '@shared/types';
+import { AddLine } from '@/components/AddLine';
 import { Button } from '@/components/ui/button';
 import { usePlanPage, usePlanVideos } from '@/lib/plan';
 import { useCreateVideo, useSeries, useSeriesActions } from '@/lib/queries';
 
 export function SeriesPage() {
-  const { pages, page, pick } = usePlanPage();
-  const { list } = usePlanVideos(page?.id ?? null);
+  const page = usePlanPage();
+  const { list } = usePlanVideos(page?.id);
   const series = useSeries();
   const act = useSeriesActions();
-  const shown = (series.data ?? []).filter((s) => !page || s.pageId === page.id);
+  const shown = (series.data ?? []).filter((s) => s.pageId === page?.id);
   return (
     <div className="h-full overflow-y-auto">
-      <PlanHeader pages={pages} page={page} pick={pick} />
-      <div className="flex max-w-3xl flex-col gap-8 px-4 pb-8 md:px-6">
+      <div className="flex max-w-3xl flex-col gap-8 px-4 pt-4 pb-8 md:px-6">
         {shown.map((s) => (
-          <OneSeries key={s.id} s={s} page={pages.find((p) => p.id === s.pageId)} episodes={list.filter((v) => v.seriesId === s.id).sort((a, b) => (a.episode ?? 1e9) - (b.episode ?? 1e9))} />
+          <OneSeries key={s.id} s={s} episodes={list.filter((v) => v.seriesId === s.id).sort((a, b) => (a.episode ?? 1e9) - (b.episode ?? 1e9))} />
         ))}
-        <AddLine placeholder="New series" pages={pages} page={page} onAdd={(name, pageId) => act.create.mutate({ name, pageId })} />
+        <AddLine placeholder="New series" onAdd={(name) => page && act.create.mutate({ name, pageId: page.id })} />
       </div>
     </div>
   );
 }
 
-function OneSeries({ s, page, episodes }: { s: Series; page?: Page; episodes: VideoSummary[] }) {
+function OneSeries({ s, episodes }: { s: Series; episodes: VideoSummary[] }) {
   const act = useSeriesActions();
   const create = useCreateVideo();
   const [confirm, setConfirm] = useState(false);
   return (
     <section className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
-        <span className="size-2 shrink-0 rounded-full" style={{ background: page?.color }} />
         <input
           key={s.name}
           defaultValue={s.name}
@@ -78,7 +76,7 @@ function OneSeries({ s, page, episodes }: { s: Series; page?: Page; episodes: Vi
           ))}
         </div>
       )}
-      <AddLine placeholder="New episode" pages={[]} page={page ?? null} onAdd={(title, pageId) => create.mutate({ pageId, title, plan: 'idea', seriesId: s.id, go: false })} />
+      <AddLine placeholder="New episode" onAdd={(title) => create.mutate({ pageId: s.pageId, title, plan: 'idea', seriesId: s.id, go: false })} />
     </section>
   );
 }
