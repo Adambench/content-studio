@@ -6,7 +6,10 @@ import { basename, dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 import { newId } from '../lib/util.ts';
+import { isClip, queueClip } from './clip.ts';
+import { startLecture } from './lecture.ts';
 import { lookupHadith, searchHadith } from './hadith.ts';
 import { partFile, readParts, saveExport } from './kdenlive.ts';
 import { lookupAyat, TRANSLATION } from './quran.ts';
@@ -42,7 +45,12 @@ export function registerIslamic(app: FastifyInstance) {
   });
   app.post('/api/gr/add', async (req) => addWeek(req.body));
 
-  app.post<{ Params: { id: string } }>('/api/videos/:id/make-from-voice', async (req) => queueVoice(req.params.id));
+  // Its video again without a model: a clip of a lecture from its card, else from my voice.
+  app.post<{ Params: { id: string } }>('/api/videos/:id/make-from-voice', async (req) => (isClip(req.params.id) ? queueClip(req.params.id) : queueVoice(req.params.id)));
+  app.post('/api/gr/lecture', async (req) => {
+    const body = z.object({ url: z.string().max(500), said: z.string().max(2000).default('') }).parse(req.body ?? {});
+    return startLecture(body.url, body.said);
+  });
 
   // The places behind the words ("Look: scenery").
   app.get('/api/gr/scenery', async () => {

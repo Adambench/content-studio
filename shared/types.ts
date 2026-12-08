@@ -159,8 +159,10 @@ export type ThreadItem = {
   createdAt: number;
 };
 
-export const JOB_KINDS = ['agent', 'look', 'voice', 'test-render'] as const;
+export const JOB_KINDS = ['agent', 'look', 'voice', 'lecture', 'clip', 'test-render'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
+/** The jobs a video shows and Stop ends: Claude's runs and what the server makes by itself. */
+export const VIDEO_JOBS: readonly string[] = ['agent', 'voice', 'lecture', 'clip'];
 export type JobStatus = 'queued' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export type JobLine = { at: number; text: string };
@@ -187,6 +189,8 @@ export type VideoDetail = {
   notes: Note[];
   thread: ThreadItem[];
   job: Job | null;
+  /** A clip of a lecture (Gentle Return): its words show first, and Make it renders it. */
+  clip: boolean;
 };
 
 export type Entity = 'page' | 'series' | 'video' | 'thread' | 'input' | 'version' | 'note' | 'job' | 'brain' | 'system';

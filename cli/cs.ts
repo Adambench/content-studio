@@ -40,7 +40,9 @@ const HELP = `cs — Content Studio from the terminal
   cs gr ayah <94:5-6> · cs gr hadith <Bukhari 6416> · cs gr find <words…> [--all]
                                       the words to quote, from the app's copies (find: hadith that say these words)
   cs gr check <file> · cs gr add <file>   a week of scripts: every quote checked, then a card to record for each
-  cs gr make <video>                  its video again, from its newest voice recording (no model call)
+  cs gr lecture <youtube link> ["what to look for"]
+                                      moments of a lecture as cards to make or delete           (--wait to follow it)
+  cs gr make <video>                  its video again: a lecture clip from its card, else from its newest voice
   cs gr scenery · cs gr scenery add <file> "<what it shows>"
                                       the places behind the words ("Look: scenery" in the notes); only clips with nobody
                                       in them, that are free to use
@@ -297,6 +299,12 @@ async function main() {
         console.log(r.text);
         if (r.bad) process.exitCode = 1;
         return;
+      }
+      if (sub === 'lecture') {
+        if (!words[0]) throw new Error('Usage: cs gr lecture <youtube link> ["what to look for"]');
+        const v = await api<Video>('/api/gr/lecture', { body: { url: words[0], said: words.slice(1).join(' ') } });
+        const job = (await api<VideoDetail>(`/api/videos/${v.id}`)).job;
+        return wait && job ? follow(v.id, job, all) : console.log(`The server is on it: ${short(v.id)}`);
       }
       if (sub === 'make') {
         const id = await videoId(words.join(' '));

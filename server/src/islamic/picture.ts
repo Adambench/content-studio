@@ -13,9 +13,10 @@ import { requireBinary, run } from '../lib/proc.ts';
 // "ink" (the usual one): a long sheet of paper writes my words as I say them, draws the things they name (never a
 // person, an animal or the unseen), counts what is counted, and frames each ayah and hadith in gold with its source.
 // "scenery" (`Look: scenery` in the notes): my words over real places (scenery.ts), each lighting up as I say it.
+// "lecture": a clip of someone's lecture (clip.ts): footage or scenery, two-line captions, the speaker named.
 // "paper" (`Look: paper`): a land cut out of paper, lit from behind, showing what my words name, night to dawn.
 
-export type Look = 'ink' | 'scenery' | 'paper' | 'pattern';
+export type Look = 'ink' | 'scenery' | 'paper' | 'pattern' | 'lecture';
 export type Unit = { words: [string, number, number][]; quote?: { citation: string; arabic?: string } };
 
 /** "Look: scenery", "Look: paper" or "Look: pattern" in the notes; ink on paper when they name none. */
@@ -51,7 +52,7 @@ const FACES = [
 ] as const;
 const ASSETS = join(config.repoRoot, 'server/assets');
 
-type Data = { units: Unit[]; duration: number; spokenUntil: number; skip: string[]; cuts?: number[]; card?: boolean; heights?: number[] };
+type Data = { units: Unit[]; duration: number; spokenUntil: number; skip: string[]; cuts?: number[]; card?: boolean; heights?: number[]; extra?: Record<string, unknown> };
 
 // Each look: its type face, the colour under it, the files that draw it (after common.js) and what its page holds.
 const STAGE = {
@@ -64,6 +65,12 @@ const STAGE = {
     under: '#000',
     body: (d: Data) =>
       `${d.card ? '' : `<div id="cam"><video id="bed" src="bed.mp4" muted playsinline data-start="0" data-duration="${d.duration}" data-track-index="0"></video></div><div id="leak"></div>`}<div id="text"></div>`,
+  },
+  lecture: {
+    family: 'Inter',
+    scripts: ['lecture.js'],
+    under: '#000',
+    body: (d: Data) => `<div id="cam"><video id="bed" src="bed.mp4" muted playsinline data-start="0" data-duration="${d.duration}" data-track-index="0"></video></div><div id="shade"></div><div id="text"></div>`,
   },
 } satisfies Record<Look, unknown>;
 
@@ -116,6 +123,8 @@ export type PictureInput = {
   bed?: { file: string; cuts: number[] };
   /** scenery: only the words, on nothing (a .mov with transparency), to lay on footage in an editor. */
   card?: boolean;
+  /** lecture: who speaks, where from, and the references (assets/looks/lecture.js). */
+  extra?: Record<string, unknown>;
 };
 
 /**
@@ -123,7 +132,7 @@ export type PictureInput = {
  * times instead, quickly (`output` is then a folder; footage isn't in them).
  */
 export async function drawPicture(look: Look, input: PictureInput, dir: string, output: string, opts: { stills?: number[]; signal?: AbortSignal; onProgress?: (value: number, stage: string) => void } = {}) {
-  const data: Data = { units: input.units, duration: input.duration, spokenUntil: input.units.at(-1)!.words.at(-1)![2], skip: input.skip ?? [], ...(input.bed && { cuts: input.bed.cuts }), ...(input.card && { card: true }) };
+  const data: Data = { units: input.units, duration: input.duration, spokenUntil: input.units.at(-1)!.words.at(-1)![2], skip: input.skip ?? [], ...(input.bed && { cuts: input.bed.cuts }), ...(input.card && { card: true }), ...(input.extra && { extra: input.extra }) };
   await rm(dir, { recursive: true, force: true });
   await writeProject(look, dir, data);
   // A real file: the renderer shows a symbolic link as black.

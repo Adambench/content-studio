@@ -43,7 +43,7 @@ videos) run on ai-server, which has the GPU. The one exception: my own export fr
   `routes.ts`, `terminal.ts` = Claude Code in the browser, a video's Terminal tab, over a WebSocket), `islamic/`
   (Gentle Return: the Qur'an copy `quran.ts`, the graded hadith copy `hadith.ts`, a script's quotes checked word for
   word `script.ts`, the week's file `week.ts`, and the video from my voice: `voice-video.ts` = the `voice` job,
-  `takes.ts` = the last full take of each line, `room-noise.ts`, `picture.ts` + `assets/looks/` = the drawing, one file
+  `takes.ts` = the last full take of each line, lecture clips `lecture.ts` + `clip.ts` + `clip-text.ts` (the pure parts), `room-noise.ts`, `picture.ts` + `assets/looks/` = the drawing, one file
   per look plus `common.js` and `words.js` (the words over a picture), `scenery.ts` = the places behind the words, `kdenlive.ts` = the parts of a Kdenlive project).
 - `web/` — React 19 + Vite + Tailwind 4 + shadcn (`components/ui` is generated: compose, don't edit). Inbox; each
   page under `/p/:pageId` as a sidebar dropdown (`PageTree` in `Shell.tsx`, open state kept): Videos, Board, Calendar, Series (`lib/plan.ts`), Knowledge; a page's setup is a plain conversation (no player)
@@ -84,6 +84,17 @@ videos) run on ai-server, which has the GPU. The one exception: my own export fr
   export back as a version. The words on screen are the script's. Claude writes its scripts (`cs gr`), quoting every ayah and
   hadith from the copies (never from memory; hadith only ṣaḥīḥ or ḥasan); one changed word and the quote is refused.
   Approve waits for each source ticked `- [x]` in the script's notes. Carousels there, and Fix, still go to Claude.
+- **Gentle Return = clips of lectures** (my pivot, 2026-12-06; the voice videos above still work). A YouTube link
+  (in the Inbox box with Gentle Return picked, or `cs gr lecture <link>`) starts the `lecture` job
+  (`islamic/lecture.ts`): yt-dlp, Whisper large-v3-turbo with a punctuated hint (without it there are no full stops),
+  one Claude call that picks moments as sentence numbers, a card per moment (script = the speaker's words; notes =
+  speaker, channel, link, `Cut:`, `Look: footage|scenery`, ayat, sources to tick). I read it, then **Make it** (the
+  `clip` job, `islamic/clip.ts`) or delete it: nothing renders before that. The clip: cut at sentence ends; Demucs
+  keeps only the voice (never rendered with the sound as it is); footage framed upright on the speaker (one Claude
+  look at the frames first: a woman or an instrument → scenery); captions, speaker, channel, "watch the full lecture".
+  Arabic is captioned only from the Qur'an copy, never as heard. A hadith the speaker tells goes in Sources, with a
+  number only when that hadith's words match. Credit every lecture; if its licence doesn't allow clips, the card says
+  so and I ask the channel.
 - **Claude never approves or publishes**: Approve is my click; there is no publishing code.
 - **Claude Code per video**: full shell, no approval prompts (my yes, 2026-11-24) inside `engine/guard.ts`: never
   sudo, Docker, Ollama, Open WebUI, systemd or the network; deletes only inside the video's folder (or /tmp, the
@@ -116,7 +127,9 @@ videos) run on ai-server, which has the GPU. The one exception: my own export fr
 - `npm run cs -- help`: `status`, `pages`, `page`, `setup`, `videos`, `video`, `idea`, `plan`, `script`,
   `series` (cards before Claude starts), `new`, `add`, `say`, `go`, `fix`, `stop`, `note`,
   `thread`, `approve`, `posted`, `test-render`, `jobs`, `pair`, `runs` (what each Claude run cost), `todo`, and `gr`
-  (Gentle Return: the brief, `ayah`, `hadith`, `find`, `check <file>`, `add <file>`, `make <video>`, `scenery [add]`, `kdenlive <video> [--send]`). `CS_SERVER` points it elsewhere (e.g. a test server).
+  (Gentle Return: the brief, `ayah`, `hadith`, `find`, `check <file>`, `add <file>`, `make <video>`, `scenery [add]`, `kdenlive <video> [--send]`, `lecture <link> ["what to look for"]`). `CS_SERVER` points it elsewhere (e.g. a test server).
+- `scripts/backup.sh` — copies the database and the studio's text files from ai-server to `~/Backups/content-studio/`
+  (7 days; a daily timer on the laptop)
 - `npm run android` — `cap sync` of the shell. APKs come from CI on a `v*` tag (bump the root `package.json`
   version). Never generate a new signing key.
 

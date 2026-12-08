@@ -3,12 +3,15 @@ import { basename, dirname } from 'node:path';
 import type { Readable } from 'node:stream';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
-import type { InputRole, LiveEvent, SystemInfo, VideoDetail } from '../../../shared/types.ts';
+import { VIDEO_JOBS, type InputRole, type LiveEvent, type SystemInfo, type VideoDetail } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { get } from '../db/db.ts';
 import { claudeStatus, claudeUsage, listCalls } from '../engine/claude.ts';
 import { chromeInstalled } from '../engine/render.ts';
 import { thumbPath } from '../jobs/kinds.ts';
+import { isClip } from '../islamic/clip.ts';
+import { youtubeId } from '../islamic/clip-text.ts';
+import { PAGE_SLUG, startLecture } from '../islamic/lecture.ts';
 import { enqueue, getJob, listJobs } from '../jobs/queue.ts';
 import { cancelJob } from '../jobs/runner.ts';
 import { registerIslamic } from '../islamic/routes.ts';
@@ -29,8 +32,8 @@ import { approveVideo, createVideo, deleteVideo, ensureSetup, getVideo, listVide
 type P = { Params: { id: string } };
 
 export function videoDetail(id: string): VideoDetail {
-  const run = listJobs({ videoId: id, active: true }).find((j) => j.kind === 'agent' || j.kind === 'voice') ?? null;
-  return { video: getVideo(id), inputs: listInputs(id), versions: listVersions(id), notes: listNotes(id), thread: listThread(id), job: run };
+  const run = listJobs({ videoId: id, active: true }).find((j) => VIDEO_JOBS.includes(j.kind)) ?? null;
+  return { video: getVideo(id), inputs: listInputs(id), versions: listVersions(id), notes: listNotes(id), thread: listThread(id), job: run, clip: isClip(id) };
 }
 
 /** Send a file with HTTP ranges (seeking in a video), or 404. */
@@ -97,9 +100,11 @@ export async function registerApi(app: FastifyInstance) {
 
   // ------------------------------------------------------------ videos
   app.get<{ Querystring: { pageId?: string } }>('/api/videos', async (req) => listVideos({ pageId: req.query.pageId }));
-  // New, from the inbox's box: with something said, Claude starts at once (that's my go).
+  // New, from the inbox's box: with something said, Claude starts at once (that's my go). A YouTube link given to
+  // Gentle Return is a lecture to clip: the server does that by itself (islamic/lecture.ts).
   app.post('/api/videos', async (req) => {
-    const body = z.object({ text: z.string().max(20_000).optional(), go: z.boolean().default(true) }).passthrough().parse(req.body ?? {});
+    const body = z.object({ pageId: z.string().optional(), text: z.string().max(20_000).optional(), go: z.boolean().default(true) }).passthrough().parse(req.body ?? {});
+    if (body.go && body.pageId && youtubeId(body.text ?? '') && getPage(body.pageId).slug === PAGE_SLUG) return startLecture(body.text!, body.text!);
     const video = createVideo(req.body);
     if (body.text?.trim() && body.go) sendMessage(video.id, { text: body.text });
     return getVideo(video.id);

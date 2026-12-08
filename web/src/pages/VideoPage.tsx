@@ -68,7 +68,9 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const isPage = v.kind === 'page';
   const updatePage = useUpdatePage();
   const home = isPage ? `/p/${v.pageId}` : v.plan ? `/p/${v.pageId}/board` : '/';
-  const [tab, setTab] = useState<Tab>(v.plan && phone ? 'script' : 'thread');
+  // A clip of a lecture starts as its words, to make or delete, like a planned one's script.
+  const words = !!v.plan || (detail.clip && !detail.versions.length);
+  const [tab, setTab] = useState<Tab>(words && phone ? 'script' : 'thread');
   const [rail, setRail] = useState(false);
   const [post, setPost] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -77,8 +79,8 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const ver = usePS((s) => s.ver);
   const compare = usePS((s) => s.compare);
   const version = shownVersion(detail.versions, ver, false);
-  // Planned: its script is the thing to look at, in the middle (laptop) or first (phone).
-  const writing = !!v.plan && !version;
+  // Planned, or a clip not made yet: its script is the thing to look at, in the middle (laptop) or first (phone).
+  const writing = (!!v.plan || detail.clip) && !version;
   const open = detail.notes.filter((n) => n.status === 'open' || n.status === 'sent').length;
 
   // Claude has started on a planned one: the thread shows it at work.

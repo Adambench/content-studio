@@ -24,8 +24,8 @@ type Lane = { name: string; slots: number; kinds: JobKind[]; running: number };
 const handlers = new Map<JobKind, JobHandler>();
 const lanes: Lane[] = [
   { name: 'claude', slots: 3, kinds: ['agent'], running: 0 },
-  { name: 'media', slots: 2, kinds: ['look'], running: 0 },
-  { name: 'heavy', slots: 1, kinds: ['voice', 'test-render'], running: 0 },
+  { name: 'media', slots: 2, kinds: ['look', 'lecture'], running: 0 },
+  { name: 'heavy', slots: 1, kinds: ['voice', 'clip', 'test-render'], running: 0 },
 ];
 const controllers = new Map<string, AbortController>();
 

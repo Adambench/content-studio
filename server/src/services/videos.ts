@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { KINDS, PLAN_LABEL, PLANS, type JobStatus, type Kind, type Page, type Plan, type Video, type VideoStatus, type VideoSummary } from '../../../shared/types.ts';
+import { KINDS, PLAN_LABEL, PLANS, VIDEO_JOBS, type JobStatus, type Kind, type Page, type Plan, type Video, type VideoStatus, type VideoSummary } from '../../../shared/types.ts';
 import { config } from '../config.ts';
 import { all, get, run } from '../db/db.ts';
 import { emit, HttpError, newId, notFound, now } from '../lib/util.ts';
@@ -34,6 +34,8 @@ type VideoRow = {
 };
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const JOBS = `kind IN (${VIDEO_JOBS.map((k) => `'${k}'`).join(', ')})`;
+const WORKING: Record<string, string> = { agent: 'Claude is on it', voice: 'Making it from your voice', lecture: 'Getting clips from the lecture', clip: 'Making the clip' };
 
 /** The video's folder. Only ever built from slugs the app made, so it can't point outside ~/studio. */
 export function videoDir(v: { page_id?: string; pageId?: string; slug: string }): string {
@@ -58,13 +60,13 @@ function newerThanMyLast(videoId: string, n: number): boolean {
 function summarize(r: VideoRow): VideoSummary {
   const latest = get<{ id: string; n: number; kind: 'video' | 'carousel'; duration: number | null; slides: number }>('SELECT id, n, kind, duration, slides FROM versions WHERE video_id = ? ORDER BY n DESC LIMIT 1', r.id) ?? null;
   const openNotes = get<{ c: number }>("SELECT COUNT(*) AS c FROM notes WHERE video_id = ? AND status = 'open'", r.id)?.c ?? 0;
-  const row = get<{ id: string; kind: string; status: JobStatus; step: string | null; progress: number; error: string | null }>("SELECT id, kind, status, step, progress, error FROM jobs WHERE video_id = ? AND kind IN ('agent', 'voice') AND status IN ('queued', 'waiting', 'running') ORDER BY created_at DESC LIMIT 1", r.id);
+  const row = get<{ id: string; kind: string; status: JobStatus; step: string | null; progress: number; error: string | null }>(`SELECT id, kind, status, step, progress, error FROM jobs WHERE video_id = ? AND ${JOBS} AND status IN ('queued', 'waiting', 'running') ORDER BY created_at DESC LIMIT 1`, r.id);
   const job = row ? { id: row.id, status: row.status, step: row.step, progress: row.progress } : null;
   const uploading = get<{ c: number }>('SELECT COUNT(*) AS c FROM uploads WHERE video_id = ? AND input_id IS NULL AND updated_at > ?', r.id, now() - 15 * 60_000)?.c ?? 0;
   const status: VideoStatus = r.posted_at ? 'posted' : r.approved_n ? (r.kind === 'page' ? 'done' : 'ready') : job || uploading ? 'making' : r.plan && !latest ? 'plan' : 'turn';
   const said = lastSaid(r.id);
   let reason = '';
-  if (status === 'making') reason = job ? (job.status === 'waiting' ? row?.error || 'Waiting for Claude’s usage window' : job.step || (row?.kind === 'voice' ? 'Making it from your voice' : 'Claude is on it')) : `Uploading ${uploading} file${uploading > 1 ? 's' : ''}`;
+  if (status === 'making') reason = job ? (job.status === 'waiting' ? row?.error || 'Waiting for Claude’s usage window' : job.step || WORKING[row!.kind]!) : `Uploading ${uploading} file${uploading > 1 ? 's' : ''}`;
   else if (status === 'ready') reason = `v${r.approved_n} approved`;
   else if (status === 'done') reason = `Set up (v${r.approved_n})`;
   else if (status === 'posted') reason = 'Posted';
@@ -124,7 +126,7 @@ export function titleFrom(text: string): string {
 const videoInput = z.object({ pageId: z.string(), title: z.string().trim().max(120).optional(), text: z.string().max(20_000).optional(), kind: z.enum(KINDS).default('auto'), plan: z.enum(PLANS).optional(), seriesId: z.string().optional() });
 
 /** Folder names a page keeps for itself: its setup and its look. */
-const RESERVED = new Set(['setup', 'kit']);
+const RESERVED = new Set(['setup', 'kit', 'lectures']);
 
 /** A free folder name in the page: taken by no video, no folder on disk, nothing reserved. */
 function freeSlug(page: Page, base: string): string {
@@ -186,7 +188,7 @@ export function updateVideo(id: string, input: unknown): Video {
   if (cur.kind === 'page' && ((patch.pageId && patch.pageId !== cur.page_id) || patch.kind)) throw new HttpError(409, 'A page’s setup stays with its page');
   if (patch.pageId && patch.pageId !== cur.page_id) moveToPage(cur, patch.pageId);
   if (cur.kind === 'page' && (patch.plan || patch.seriesId || patch.plannedFor)) throw new HttpError(409, 'A page’s setup isn’t planned');
-  if (patch.plan && (get('SELECT 1 FROM versions WHERE video_id = ?', id) || get("SELECT 1 FROM jobs WHERE video_id = ? AND kind IN ('agent', 'voice') AND status IN ('queued', 'waiting', 'running')", id))) throw new HttpError(409, 'It’s already being made');
+  if (patch.plan && (get('SELECT 1 FROM versions WHERE video_id = ?', id) || get(`SELECT 1 FROM jobs WHERE video_id = ? AND ${JOBS} AND status IN ('queued', 'waiting', 'running')`, id))) throw new HttpError(409, 'It’s already being made');
   const fresh = row(id); // a move to another page drops the series
   const seriesId = patch.seriesId === undefined ? fresh.series_id : patch.seriesId;
   const next = seriesId && seriesId !== fresh.series_id ? nextEpisode(seriesId, fresh.page_id) : fresh.episode; // refuses another page's series

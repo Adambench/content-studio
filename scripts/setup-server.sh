@@ -6,7 +6,7 @@
 #
 # Installs into ~/.local: Node 24, FFmpeg (BtbN's static build: NVENC, libplacebo, zimg), uv. Builds the web UI,
 # installs a systemd user service on 127.0.0.1:8787 and puts it on the tailnet with Tailscale Serve (HTTPS, :8443).
-# The engine's Python tools and models come with the phase that needs them (P1).
+# The Python tools and models: Whisper for my recordings, and what the lecture clips need.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -84,6 +84,33 @@ for f in config.json tokenizer.json vocabulary.txt model.bin; do
     mv "$tools/whisper-small/$f.part" "$tools/whisper-small/$f"
   fi
 done
+
+# Gentle Return's lecture clips (server/src/islamic/lecture.ts, clip.ts): yt-dlp fetches the lecture (kept current, as
+# YouTube changes), a better Whisper writes it down on the GPU (CUDA's libraries from pip), Demucs keeps only the voice
+# (no music can get through) and YuNet finds the speaker's face for the upright frame. Both on the processor.
+say "Lecture clips (yt-dlp, Whisper large, voice only, faces)"
+[ -x "$tools/yt-dlp/bin/python" ] || uv venv --python 3.12 "$tools/yt-dlp"
+uv pip install -q --python "$tools/yt-dlp/bin/python" -U "yt-dlp[default]"
+if command -v nvidia-smi >/dev/null; then
+  uv pip install -q --python "$tools/whisper/bin/python" nvidia-cublas-cu12 "nvidia-cudnn-cu12==9.*"
+fi
+mkdir -p "$tools/whisper-turbo"
+for f in config.json preprocessor_config.json tokenizer.json vocabulary.json model.bin; do
+  if [ ! -s "$tools/whisper-turbo/$f" ]; then
+    fetch "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo/resolve/main/$f" "$tools/whisper-turbo/$f.part"
+    mv "$tools/whisper-turbo/$f.part" "$tools/whisper-turbo/$f"
+  fi
+done
+if ! "$tools/audio/bin/python" -c 'import torch, demucs, soundfile, cv2' 2>/dev/null; then
+  uv venv --clear --python 3.12 "$tools/audio"
+  uv pip install --python "$tools/audio/bin/python" torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+  uv pip install --python "$tools/audio/bin/python" demucs soundfile opencv-python-headless
+fi
+"$tools/audio/bin/python" -c 'from demucs.pretrained import get_model; get_model("htdemucs")'
+if [ ! -s "$tools/yunet.onnx" ]; then
+  fetch https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx "$tools/yunet.onnx.part"
+  mv "$tools/yunet.onnx.part" "$tools/yunet.onnx"
+fi
 
 say "The app"
 cd "$REPO"

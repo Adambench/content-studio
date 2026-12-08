@@ -15,7 +15,7 @@ the app's job: it hands me the file and the caption.
 | Topic | Decision |
 |---|---|
 | Machines | **ai-server** = the GTX 1070 PC (i7-7800X, 32 GB, 8 GB Pascal), on 24/7: engine, database, files, renders, the app. Laptop = Claude Code + the app in Chrome (no Electron). Phone = the Android app (same id and key), works with the laptop shut. Tailscale only |
-| Formats | Daily episodes (mostly raw), UGC, Gentle Return faceless, ecom carousels, motion explainers, colour-graded shots (its own format, when I ask for things to pop). **No clipping** (no code, no data carried over) |
+| Formats | Daily episodes (mostly raw), UGC, Gentle Return faceless, ecom carousels, motion explainers, colour-graded shots (its own format, when I ask for things to pop). **No clipping** (no code, no data carried over), except Gentle Return since 2026-12-06: *Lecture clips* below |
 | One press | Each format is a recipe from what I give to a checked render in Review, with no step in between unless it needs me (film, record) |
 | Modular | Nothing is fitted to one scenario (2026-11-23: "I am not locked in"). The engine is capabilities (look, cut, grade, voice, captions, stock, SFX, scenes, render, check) that any recipe or Claude can combine; recipes are defaults, not limits; any page can make any format and mix them in one video; a card's Notes say what I want and Claude picks the recipe and options; anything no recipe covers runs as *custom* (Claude with every capability) |
 | Claude | Agent SDK on my Pro login on ai-server, never an API key. Opus for every creative choice and review; a smaller model only for market read-outs. Background work waits while 5-hour usage ≥ 80 %; what I press and wait on never waits |
@@ -92,6 +92,14 @@ Examples of what the recipes cover, not a list of what each page may do.
 | Carousel | any (first: Qalam & Siwaak) | products (photos), or nothing | topic and copy from market patterns, layout in the brand kit, product cut-outs | 4:5 PNGs |
 | Motion explainer | any | a topic (+ my voice, or text only) | script, scenes written as HyperFrames HTML, icons, Lottie, SFX on the motion, captions | 9:16 MP4 |
 | Graded shots | any | footage | shot matching, a look, a film finish (grain, halation), stabilising, slow motion | graded clips or a reel |
+
+## Lecture clips (2026-12-06)
+
+Gentle Return posts clips of existing lectures, 2-3 a day, each crediting the speaker and channel and sending people to
+the full lecture on YouTube. No AI voices, pictures or scripts. I choose each clip from its words before it is made.
+The example for the look: https://www.youtube.com/shorts/ISa4G8yoZWo. How it works: CLAUDE.md *Rules that matter*.
+First lecture: https://www.youtube.com/watch?v=7LyoBs9SCYc (Alfurqan Islamic Centre, standard YouTube licence).
+Measured on ai-server for that 43 min lecture: download and transcript ~8 min, 8 moments; each clip ~3 min.
 
 ## How it's built
 
@@ -324,6 +332,7 @@ logo and product photos come from its repo, `Hero-Sphinx/Qalam-and-Siwaak`)
 
 ## Waiting on me
 
+- Ask Alfurqan Islamic Centre whether their lectures may be clipped (their licence doesn't say so).
 - The laptop's SSH key on ai-server (`ssh-copy-id bouyaka@100.64.195.82`), then Claude logged in there.
 - The Blox Moments Instagram login, once on ai-server, for the market collector (P2).
 - Free API keys: Pexels, Pixabay (Freesound optional).

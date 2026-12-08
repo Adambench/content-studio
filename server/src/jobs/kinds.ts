@@ -1,5 +1,5 @@
 // What each kind of job does: Claude's runs (engine/agent.ts), a look at each new file, a Gentle Return
-// video from my voice (islamic/voice-video.ts), a timed test render.
+// video from my voice (islamic/voice-video.ts) or from a lecture (islamic/lecture.ts, clip.ts), a timed test render.
 
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,6 +8,8 @@ import { writeTestProject } from '../engine/compose/test.ts';
 import { withGpu } from '../engine/gpu.ts';
 import { probe, quickHash, still } from '../engine/media.ts';
 import { renderProject } from '../engine/render.ts';
+import { makeClip } from '../islamic/clip.ts';
+import { runLecture } from '../islamic/lecture.ts';
 import { makeFromVoice } from '../islamic/voice-video.ts';
 import { now } from '../lib/util.ts';
 import { getInput, inputPath, setInputMeta } from '../services/inputs.ts';
@@ -22,6 +24,8 @@ export const thumbPath = (videoId: string, inputId: string) => join(videoDir(get
 export function registerJobs() {
   registerJob('agent', runAgent);
   registerJob('voice', makeFromVoice);
+  registerJob('lecture', runLecture);
+  registerJob('clip', makeClip);
 
   // A new file: what it is (length, size, sound, HDR), a fingerprint, and a still for the Files tab.
   registerJob('look', async (ctx) => {

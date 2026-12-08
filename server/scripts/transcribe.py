@@ -1,6 +1,6 @@
 """Transcribe an audio file with faster-whisper and write JSON with word timestamps.
 
-Usage: transcribe.py AUDIO --out OUT.json [--model small] [--language en]
+Usage: transcribe.py AUDIO --out OUT.json [--model small] [--language en] [--hint "A punctuated example."]
 """
 import argparse
 import json
@@ -15,6 +15,9 @@ parser.add_argument("audio")
 parser.add_argument("--out", required=True)
 parser.add_argument("--model", default="small")
 parser.add_argument("--language", default=None)
+# Shown to Whisper before every stretch: with a punctuated example it punctuates (the large turbo model often doesn't),
+# and no stretch leans on the one before it, so a long recording can't drift or loop.
+parser.add_argument("--hint", default=None)
 args = parser.parse_args()
 
 def load():
@@ -36,7 +39,8 @@ model = load()
 with wave.open(args.audio, "rb") as w:
     pcm = w.readframes(w.getnframes())
 audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, language=args.language)
+hint = {"hotwords": args.hint, "condition_on_previous_text": False} if args.hint else {}
+segments, info = model.transcribe(audio, word_timestamps=True, vad_filter=True, language=args.language, **hint)
 
 result = {"language": info.language, "duration": round(info.duration, 2), "segments": []}
 texts = []

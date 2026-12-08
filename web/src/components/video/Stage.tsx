@@ -112,11 +112,11 @@ function Carousel({ version, compareOf, fill }: { version: Version; compareOf: n
   );
 }
 
-/** The phone's Before, one line above the thread: Claude at work, or files waiting for my go (nothing when neither). */
+/** The phone's Before, one line above the thread: Claude at work, or files or a lecture clip waiting for my go. */
 export function BeforeBar({ detail, onGo }: { detail: VideoDetail; onGo: () => void }) {
   const job = detail.job;
   const files = detail.inputs.length;
-  if (!job && !files) return null;
+  if (!job && !files && !detail.clip) return null;
   return (
     <div className="flex items-center gap-3 border-b px-4 py-2.5 text-sm">
       {job ? (
@@ -131,7 +131,7 @@ export function BeforeBar({ detail, onGo }: { detail: VideoDetail; onGo: () => v
         </>
       ) : (
         <>
-          <span className="flex-1 text-muted-foreground">{files === 1 ? '1 file is in' : `${files} files are in`}</span>
+          <span className="flex-1 text-muted-foreground">{detail.clip ? 'Read the words. Delete the card if you don’t want it.' : files === 1 ? '1 file is in' : `${files} files are in`}</span>
           <Button size="sm" onClick={onGo}>
             {detail.video.kind === 'page' ? 'Set it up' : 'Make it'}
           </Button>

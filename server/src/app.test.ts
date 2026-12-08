@@ -28,6 +28,8 @@ const { brightStretch, fadesOf, gradeClip, planShots, sceneryWishes } = await im
 const { overlap } = await import('./islamic/kdenlive.ts');
 const { captions } = await import('./islamic/kdenlive.ts');
 const { projectXml } = await import('../../cli/kdenlive.ts');
+const { alignWords, clipNotes, framing, safeArabic, sentencesOf, xExpr, youtubeId } = await import('./islamic/clip-text.ts');
+const { momentText, usable } = await import('./islamic/lecture.ts');
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
@@ -429,4 +431,69 @@ test('a script that retells its quote is refused', () => {
   const quote = '> [Bukhari 6412] There are two blessings that many people are deceived into losing: health and free time';
   assert.equal(saidTwice(parseScript(`The Prophet taught that there are two blessings many people are deceived into losing: health and free time.\n${quote}`)).length, 1);
   assert.equal(saidTwice(parseScript(`The Prophet ﷺ warned about two things.\n${quote}\nSo today, use one of them well.`)).length, 0);
+});
+
+const heard = (text: string, from = 0) => text.split(' ').map((word, i) => ({ word, start: from + i * 0.4, end: from + i * 0.4 + 0.3 }));
+
+test('a lecture: its link, its sentences, and my words found again in what was heard', () => {
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=7LyoBs9SCYc&list=PL1&index=1'), '7LyoBs9SCYc');
+  assert.equal(youtubeId('clip this https://youtu.be/ISa4G8yoZWo?t=3 please'), 'ISa4G8yoZWo');
+  assert.equal(youtubeId('https://www.youtube.com/shorts/ISa4G8yoZWo'), 'ISa4G8yoZWo');
+  assert.equal(youtubeId('make a video about patience'), null);
+
+  const words = heard('He is the most merciful. So um turn to Allah today. And never give up hope.');
+  const s = sentencesOf(words);
+  assert.deepEqual(s.map((x) => x.text), ['He is the most merciful.', 'So um turn to Allah today.', 'And never give up hope.']);
+
+  // A line deleted shortens the clip; a dropped "um" isn't shown; a spelling put right keeps the heard time.
+  const found = alignWords('So turn to Allāh today.\nAnd never give up hope.', words)!;
+  assert.equal(found.first, 5);
+  assert.equal(found.last, words.length - 1);
+  assert.deepEqual(found.words.map((w) => w[0]).join(' '), 'So turn to Allāh today. And never give up hope.');
+  assert.equal(found.words[3]![1], words[9]!.start);
+  assert.equal(alignWords('Words nobody said in this lecture at all', words), null);
+
+  const sentences = sentencesOf(heard(Array.from({ length: 12 }, () => 'one two three four five six seven eight nine ten.').join(' ')));
+  const moment = (from: number, to: number) => ({ title: 't', from, to, why: '', post: '', ayat: [], hadith: [], fixes: [] });
+
+  // Arabic shows only as the app's copy of the ayah has it.
+  const arabic = (t: string) => t.split(' ').map((w, i): [string, number, number] => [w, i, i + 1]);
+  assert.deepEqual(safeArabic(arabic('say وما خلقت الجن then اي ليعرفون end'), ['وَمَا خَلَقْتُ ٱلْجِنَّ وَٱلْإِنسَ']).map((w) => w[0]), ['say', 'وَمَا', 'خَلَقْتُ', 'ٱلْجِنَّ', 'then', 'end']);
+  // Whole sentences, a sensible length, no overlaps.
+  assert.deepEqual(usable(sentences, [moment(0, 4), moment(3, 8), moment(6, 6), moment(9, 20), moment(5, 11)]).map((m) => [m.from, m.to]), [[0, 4], [5, 11]]);
+  assert.equal(momentText(s, { from: 1, to: 1, fixes: [{ heard: 'Allah', said: 'Allāh' }, { heard: 'turn to Allah today and more than six words', said: 'x' }] }), 'So um turn to Allāh today.');
+
+  const notes = clipNotes('Speaker: Ustadh A\nChannel: A Centre\nCut: 7LyoBs9SCYc 61.20-99.00\nLook: scenery\nAyah: 7:180 @ 70.0-80.5')!;
+  assert.deepEqual([notes.source, notes.start, notes.end, notes.look, notes.speaker], ['7LyoBs9SCYc', 61.2, 99, 'scenery', 'Ustadh A']);
+  assert.deepEqual(notes.ayat, [{ ref: '7:180', start: 70, end: 80.5 }]);
+  assert.equal(clipNotes('Look: scenery'), null);
+});
+
+test('the upright frame stays still on the speaker, and moves when they do', () => {
+  const at = (t: number, x: number, cut = false) => ({ t, faces: [[x, 300, 160, 200] as [number, number, number, number]], cut });
+  const still = framing(Array.from({ length: 40 }, (_, i) => at(i / 4, 900 + (i % 2) * 8)), 1920, 1080, 10);
+  assert.equal(still.length, 1);
+  assert.equal(still[0]!.xs.length, 1);
+  assert.ok(Math.abs(still[0]!.xs[0]![1] + still[0]!.w / 2 - 984) < 12);
+  const leans = framing(Array.from({ length: 40 }, (_, i) => at(i / 4, i < 20 ? 600 : 1100)), 1920, 1080, 10);
+  assert.ok(leans[0]!.xs.length > 1 && leans[0]!.xs.at(-1)![1] > leans[0]!.xs[0]![1] + 400);
+  assert.match(xExpr(leans[0]!), /^if\(lt\(t,/);
+  assert.equal(framing([at(0, 500), at(5, 1400, true)], 1920, 1080, 10).length, 2);
+});
+
+test('Gentle Return: a link makes clips without Claude Code, and a clip is made on my go', async () => {
+  const pages = await call<{ id: string; slug: string }[]>('GET', '/api/pages');
+  const page = pages.json.find((p) => p.slug === 'gentle-return')!;
+  const made = await call<V>('POST', '/api/videos', { pageId: page.id, text: 'https://www.youtube.com/watch?v=7LyoBs9SCYc' });
+  const detail = () => call<Detail & { clip: boolean }>('GET', `/api/videos/${made.json.id}`).then((d) => d.json);
+  assert.equal((await detail()).job?.kind, 'lecture');
+  assert.equal((await detail()).clip, false);
+  await call('POST', `/api/videos/${made.json.id}/stop`, {});
+
+  await call('PUT', `/api/videos/${made.json.id}/script`, { text: 'Turn to Allah.\n\n## Notes\n\nCut: 7LyoBs9SCYc 10.00-40.00\nLook: footage\n' });
+  assert.equal((await detail()).clip, true);
+  assert.equal((await call('POST', `/api/videos/${made.json.id}/go`, {})).status, 200);
+  assert.equal((await detail()).job?.kind, 'clip');
+  assert.equal(get<{ c: number }>("SELECT COUNT(*) AS c FROM jobs WHERE video_id = ? AND kind = 'agent'", made.json.id)!.c, 0);
+  await call('POST', `/api/videos/${made.json.id}/stop`, {});
 });

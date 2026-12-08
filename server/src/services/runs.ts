@@ -2,10 +2,11 @@
 // last shared file landing ("Add & make"). Each is one run in the video's session; a second waits for the first.
 
 import { z } from 'zod';
-import { PAGE_MODES, type Job, type PageMode } from '../../../shared/types.ts';
+import { PAGE_MODES, VIDEO_JOBS, type Job, type PageMode } from '../../../shared/types.ts';
 import { all, get, run } from '../db/db.ts';
 import { enqueue, listJobs, markCancelled } from '../jobs/queue.ts';
 import { cancelJob } from '../jobs/runner.ts';
+import { isClip, queueClip } from '../islamic/clip.ts';
 import { isGentleReturn, madeFromVoice, queueVoice } from '../islamic/voice-video.ts';
 import { errorText, HttpError } from '../lib/util.ts';
 import { listInputs, onInputAdded } from './inputs.ts';
@@ -57,6 +58,12 @@ export function sendMessage(videoId: string, input: unknown): Job {
 
 /** "Go" with nothing to say: the files are in, make it (or, in a page's setup, set the page up from them). */
 export function goNow(videoId: string): Job {
+  // A clip of a lecture: the server renders it from the card.
+  if (isClip(videoId)) {
+    const job = queueClip(videoId);
+    addThread(videoId, 'you', 'Make it');
+    return job;
+  }
   // Gentle Return: my voice is all it takes, and the server makes the video itself.
   if (madeFromVoice(videoId)) {
     const job = queueVoice(videoId);
@@ -100,7 +107,7 @@ export function answer(videoId: string, input: unknown): Job {
 /** Stop Claude on this video: the running run ends (and says so itself), queued ones go. Sent notes reopen. */
 export function stop(videoId: string) {
   for (const j of listJobs({ videoId, active: true })) {
-    if (j.kind !== 'agent' && j.kind !== 'voice') continue;
+    if (!VIDEO_JOBS.includes(j.kind)) continue;
     const running = j.status === 'running';
     cancelJob(j.id);
     if (!running) {
