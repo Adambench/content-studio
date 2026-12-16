@@ -251,8 +251,10 @@ export function clearApproval(id: string) {
 export function setPosted(id: string, posted: boolean): Video {
   const r = row(id);
   if (r.kind === 'page') throw new HttpError(409, 'A page’s setup isn’t posted');
-  if (posted && r.approved_n == null) throw new HttpError(409, 'Approve a version first');
-  run('UPDATE videos SET posted_at = ?, updated_at = ? WHERE id = ?', posted ? now() : null, now(), id);
+  // Posted without Approve: the newest version is the one that went out.
+  const n = r.approved_n ?? get<{ n: number }>('SELECT MAX(n) AS n FROM versions WHERE video_id = ?', id)?.n ?? null;
+  if (posted && n == null) throw new HttpError(409, 'There’s no version to post yet');
+  run('UPDATE videos SET posted_at = ?, approved_n = ?, updated_at = ? WHERE id = ?', posted ? now() : null, posted ? n : r.approved_n, now(), id);
   addThread(id, 'sys', posted ? 'Posted' : 'Back from Posted');
   return getVideo(id);
 }

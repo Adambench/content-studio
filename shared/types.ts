@@ -189,8 +189,10 @@ export type VideoDetail = {
   notes: Note[];
   thread: ThreadItem[];
   job: Job | null;
-  /** A clip of a lecture (Gentle Return): its words show first, and Make it renders it. */
+  /** A clip of a lecture (Gentle Return). */
   clip: boolean;
+  /** Sources in the script's notes still to tick before it's posted. */
+  toCheck: string[];
 };
 
 export type Entity = 'page' | 'series' | 'video' | 'thread' | 'input' | 'version' | 'note' | 'job' | 'brain' | 'system';

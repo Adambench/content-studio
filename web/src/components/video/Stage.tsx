@@ -6,6 +6,7 @@ import type { Version, VideoDetail } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { mediaUrl } from '@/lib/api';
+import { isNative } from '@/lib/native';
 import { cn } from '@/lib/utils';
 import { usePlayer, usePS } from './player';
 
@@ -131,9 +132,9 @@ export function BeforeBar({ detail, onGo }: { detail: VideoDetail; onGo: () => v
         </>
       ) : (
         <>
-          <span className="flex-1 text-muted-foreground">{detail.clip ? 'Read the words. Delete the card if you don’t want it.' : files === 1 ? '1 file is in' : `${files} files are in`}</span>
+          <span className="flex-1 text-muted-foreground">{detail.clip ? 'Not made' : files === 1 ? '1 file is in' : `${files} files are in`}</span>
           <Button size="sm" onClick={onGo}>
-            {detail.video.kind === 'page' ? 'Set it up' : 'Make it'}
+            {detail.clip ? 'Make it' : 'Go'}
           </Button>
         </>
       )}
@@ -145,7 +146,6 @@ export function BeforeBar({ detail, onGo }: { detail: VideoDetail; onGo: () => v
 function Before({ detail, onGo }: { detail: VideoDetail; onGo: () => void }) {
   const job = detail.job;
   const files = detail.inputs.length;
-  const page = detail.video.kind === 'page';
   return (
     <div className="mx-auto flex aspect-[9/16] h-full max-w-full flex-col items-center justify-center gap-4 rounded-xl border bg-card p-8 text-center">
       {job ? (
@@ -161,16 +161,18 @@ function Before({ detail, onGo }: { detail: VideoDetail; onGo: () => void }) {
               <div className="h-full bg-foreground transition-[width] duration-700" style={{ width: `${Math.round(job.progress * 100)}%` }} />
             </div>
           )}
-          <p className="max-w-[28ch] text-xs text-muted-foreground">You can close this. It goes on, and shows up in the inbox when it’s your turn.</p>
+          <p className="max-w-[28ch] text-xs text-muted-foreground">You can close this: it goes on without you.</p>
         </>
+      ) : detail.clip ? (
+        <Button onClick={onGo}>Make it</Button>
       ) : files ? (
         <>
           <div className="text-sm">{files === 1 ? '1 file is in' : `${files} files are in`}</div>
-          <Button onClick={onGo}>{page ? 'Set it up' : 'Make it'}</Button>
-          <p className="max-w-[28ch] text-xs text-muted-foreground">Or tell Claude what you want first.</p>
+          <Button onClick={onGo}>Go</Button>
+          <p className="max-w-[28ch] text-xs text-muted-foreground">Or write what you want below first.</p>
         </>
       ) : (
-        <p className="max-w-[26ch] text-sm text-muted-foreground">{page ? 'Tell Claude about the page, or drop your logo, kit, past posts or screenshots here.' : 'Drop takes, your voice or photos here, or tell Claude what to make.'}</p>
+        <p className="max-w-[26ch] text-sm text-muted-foreground">{isNative ? 'Add footage from the gallery, then say what you want.' : 'Drop footage here, then say what you want.'}</p>
       )}
     </div>
   );

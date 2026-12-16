@@ -1,21 +1,20 @@
 // One video: the version in the middle, the thread with Claude beside it (Thread, Script, Files, Terminal), one box
 // for notes and messages. On the phone the video fills the screen and the thread slides up.
 
-import { ArrowLeft, Check, Columns2, Layers, MessageSquare, PenLine, Share2, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Columns2, Download, Layers, MessageSquare, PenLine, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { KIND_LABEL, type VideoDetail } from '@shared/types';
+import type { VideoDetail } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Spinner } from '@/components/ui/spinner';
 import { Dock } from '@/components/video/Dock';
-import { PlanRow } from '@/components/video/PlanRow';
 import { PostSheet } from '@/components/video/PostSheet';
 import { createPlayer, PlayerCtx, usePlayer, usePS } from '@/components/video/player';
 import { BeforeBar, shownVersion, Stage } from '@/components/video/Stage';
-import { BriefTab, FilesTab, ScriptTab, TerminalTab } from '@/components/video/Tabs';
+import { FilesTab, ScriptTab, TerminalTab } from '@/components/video/Tabs';
 import { Thread } from '@/components/video/Thread';
 import { Timeline } from '@/components/video/Timeline';
 import { tc } from '@/lib/format';
@@ -24,8 +23,9 @@ import { usePages, useUpdatePage, useVideo, useVideoActions } from '@/lib/querie
 import { uploadFiles } from '@/lib/uploads';
 import { usePhone } from '@/lib/usePhone';
 import { cn } from '@/lib/utils';
+import { CLIPS_SLUG } from '@/pages/ClipsPage';
 
-type Tab = 'thread' | 'script' | 'brief' | 'files' | 'terminal';
+type Tab = 'thread' | 'script' | 'files' | 'terminal';
 
 export function VideoPage() {
   const { videoId = '' } = useParams();
@@ -67,10 +67,8 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   // A page's setup: the same studio, but what's made is the page (its brief and look), approved once, never posted.
   const isPage = v.kind === 'page';
   const updatePage = useUpdatePage();
-  const home = isPage ? `/p/${v.pageId}` : v.plan ? `/p/${v.pageId}/board` : '/';
-  // A clip of a lecture starts as its words, to make or delete, like a planned one's script.
-  const words = !!v.plan || (detail.clip && !detail.versions.length);
-  const [tab, setTab] = useState<Tab>(words && phone ? 'script' : 'thread');
+  const home = page?.slug === CLIPS_SLUG ? '/clips' : `/p/${v.pageId}`;
+  const [tab, setTab] = useState<Tab>(v.plan && phone ? 'script' : 'thread');
   const [rail, setRail] = useState(false);
   const [post, setPost] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -79,8 +77,8 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const ver = usePS((s) => s.ver);
   const compare = usePS((s) => s.compare);
   const version = shownVersion(detail.versions, ver, false);
-  // Planned, or a clip not made yet: its script is the thing to look at, in the middle (laptop) or first (phone).
-  const writing = (!!v.plan || detail.clip) && !version;
+  // An idea not started yet: its script is the thing to look at, in the middle (laptop) or first (phone).
+  const writing = !!v.plan && !version;
   const open = detail.notes.filter((n) => n.status === 'open' || n.status === 'sent').length;
 
   // Claude has started on a planned one: the thread shows it at work.
@@ -102,11 +100,9 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
       if (n) toast(`${n} file${n > 1 ? 's' : ''} uploading`);
     } else fileInput.current?.click();
   };
-  const approve = () => {
-    if (!version || v.status === 'done') return;
-    if (v.status === 'ready' || v.status === 'posted') return setPost(true);
-    if (open) return toast('Fix or drop the open notes first');
-    act.approve.mutate(version.n, { onSuccess: () => (isPage ? toast(`${page?.name ?? 'The page'} is set up: new videos follow it`) : setPost(true)) });
+  // The version to post: its caption to copy, the file to download, Mark as posted. I post it myself.
+  const download = () => {
+    if (version && !isPage) setPost(true);
   };
   const flip = () => {
     const i = detail.versions.findIndex((x) => x.n === ver);
@@ -119,7 +115,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
     if (phone) setRail(true);
   };
 
-  // Keys: Space/K play, J/L 5 s, arrows a frame (Shift: a second), C note, F fix, A approve, V compare.
+  // Keys: Space/K play, J/L 5 s, arrows a frame (Shift: a second), C note, F fix, D download, V compare.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -132,7 +128,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
       } else if (k === 'j' || k === 'l') p.seek(p.get().t + (k === 'l' ? 5 : -5));
       else if (k === 'c') focusNote();
       else if (k === 'f') detail.notes.some((n) => n.status === 'open') ? act.fix.mutate() : toast('No open notes');
-      else if (k === 'a') approve();
+      else if (k === 'd') download();
       else if (k === 'v') flip();
       else return;
       e.preventDefault();
@@ -158,7 +154,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
 
   const tabs = (
     <div className="flex gap-1 border-b px-2">
-      {(isPage ? (['thread', 'brief', 'files', 'terminal'] as const) : (['thread', 'script', 'files', 'terminal'] as const).filter((k) => k !== 'script' || phone || !writing)).map((k) => (
+      {(['thread', 'script', 'files', 'terminal'] as const).filter((k) => k !== 'script' || phone || !writing).map((k) => (
         <button key={k} type="button" onClick={() => setTab(k)} className={cn('-mb-px border-b-2 px-2.5 py-2 text-sm capitalize', tab === k ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
           {k === 'script' && version?.kind === 'carousel' ? 'Script' : k}
           {k === 'files' && detail.inputs.length > 0 && <span className="ml-1 text-xs text-muted-foreground">{detail.inputs.length}</span>}
@@ -167,17 +163,15 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
     </div>
   );
   const body = (
-    <div className={cn('min-h-0 flex-1 p-3', tab === 'terminal' || tab === 'script' || tab === 'brief' ? 'flex flex-col' : 'overflow-y-auto')}>
+    <div className={cn('min-h-0 flex-1 p-3', tab === 'terminal' || tab === 'script' ? 'flex flex-col' : 'overflow-y-auto')}>
       {tab === 'thread' && <Thread detail={detail} />}
       {tab === 'script' && (
         <>
-          {phone && <PlanRow detail={detail} className="mb-3" />}
           <div className="min-h-0 flex-1">
             <ScriptTab videoId={v.id} />
           </div>
         </>
       )}
-      {tab === 'brief' && <BriefTab detail={detail} />}
       {tab === 'files' && <FilesTab detail={detail} onAttach={() => void attach()} />}
       {tab === 'terminal' && <TerminalTab detail={detail} />}
     </div>
@@ -186,7 +180,6 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
   const talk = isPage && !version;
   const dock = tab !== 'terminal' && <Dock detail={detail} onAttach={() => void attach()} />;
   const hidden = <input ref={fileInput} type="file" multiple hidden accept="video/*,audio/*,image/*" onChange={(e) => (e.currentTarget.files?.length ? uploadFiles(v.id, [...e.currentTarget.files]) : undefined)} />;
-  const approveLabel = v.status === 'ready' || v.status === 'posted' ? 'Post' : `Approve v${version?.n ?? ''}`;
 
   // On the phone, before there's anything to watch, the thread is the screen (a page's setup is a conversation).
   if (phone && !version)
@@ -225,7 +218,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
             <Side icon={PenLine} label="Note" onClick={focusNote} />
             <Side icon={MessageSquare} label="Thread" onClick={() => setRail(true)} badge={open || undefined} />
             {detail.versions.length > 1 && <Side icon={Layers} label={`v${ver}`} onClick={() => p.set({ ver: detail.versions[(detail.versions.findIndex((x) => x.n === ver) + 1) % detail.versions.length]!.n, compare: false })} />}
-            {v.status !== 'posted' && v.status !== 'done' && <Side icon={v.status === 'ready' ? Share2 : Check} label={v.status === 'ready' ? 'Post' : 'Approve'} onClick={approve} />}
+            {!isPage && <Side icon={Download} label="Download" onClick={download} />}
           </div>
         )}
         <div className="pb-safe absolute inset-x-3 bottom-3 z-10 mr-14">
@@ -240,7 +233,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
             <div className="pb-safe">{dock}</div>
           </SheetContent>
         </Sheet>
-        {!isPage && <PostSheet detail={detail} open={post} onOpenChange={setPost} />}
+        {!isPage && <PostSheet detail={detail} version={version} open={post} onOpenChange={setPost} />}
       </div>
     );
 
@@ -248,7 +241,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
     <div className={cn('relative grid h-full grid-rows-[auto_minmax(0,1fr)]', talk ? 'grid-cols-1' : 'grid-cols-[minmax(0,1fr)_minmax(340px,400px)]')} {...drop}>
       {hidden}
       <header className={cn('flex min-w-0 items-center gap-2 border-b px-3 py-2', !talk && 'col-span-2')}>
-        <Button size="icon" variant="ghost" onClick={() => navigate(home)} aria-label={isPage ? 'Back to the page' : 'Back to the inbox'}>
+        <Button size="icon" variant="ghost" onClick={() => navigate(home)} aria-label="Back">
           <ArrowLeft />
         </Button>
         <span className="size-2 shrink-0 rounded-full" style={{ background: page?.color }} />
@@ -261,7 +254,6 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
             <Title value={v.title} onSave={(title) => act.update.mutate({ title })} />
           </>
         )}
-        {!isPage && <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">{KIND_LABEL[v.kind]}</span>}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {detail.versions.length > 0 && (
             <div className="flex rounded-lg border p-0.5" role="group" aria-label="Versions">
@@ -272,14 +264,9 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
               ))}
             </div>
           )}
-          {version && v.status !== 'posted' && v.status !== 'done' && (
-            <Button size="sm" onClick={approve} disabled={act.approve.isPending}>
-              {v.status === 'ready' ? <Share2 /> : <Check />} {approveLabel} {v.status !== 'ready' && <Kbd className="ml-0.5">A</Kbd>}
-            </Button>
-          )}
-          {v.status === 'posted' && (
-            <Button size="sm" variant="outline" onClick={() => setPost(true)}>
-              Posted
+          {version && !isPage && (
+            <Button size="sm" variant={v.status === 'posted' ? 'outline' : 'default'} onClick={download}>
+              <Download /> {v.status === 'posted' ? 'Posted' : 'Download'} <Kbd className="ml-0.5">D</Kbd>
             </Button>
           )}
           {v.status === 'done' && (
@@ -299,7 +286,6 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
         </div>
       </header>
       <section className={cn('flex min-h-0 min-w-0 flex-col gap-3 p-4', talk && 'hidden')}>
-        {!isPage && <PlanRow detail={detail} className={writing ? 'mx-auto w-full max-w-3xl' : ''} />}
         <div className="min-h-0 flex-1">
           {writing ? <ScriptTab videoId={v.id} wide /> : <Stage detail={detail} onGo={() => act.go.mutate()} />}
         </div>
@@ -313,7 +299,7 @@ function StudioBody({ detail }: { detail: VideoDetail }) {
         {dock}
       </aside>
       {dragging && <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center rounded-lg border-2 border-dashed border-you bg-background/70 text-sm">{isPage ? 'Drop to add to the page’s setup' : 'Drop to add to this video'}</div>}
-      {!isPage && <PostSheet detail={detail} open={post} onOpenChange={setPost} />}
+      {!isPage && <PostSheet detail={detail} version={version} open={post} onOpenChange={setPost} />}
     </div>
   );
 }

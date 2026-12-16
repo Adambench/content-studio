@@ -1,7 +1,6 @@
 // Gentle Return's clips of other people's lectures. I paste a YouTube link: the server downloads the lecture, writes
-// it down (Whisper), and Claude picks the moments, as ranges of whole sentences. Each moment is a card with the
-// speaker's own words: I delete the ones I don't want and press "Make it" on the others (clip.ts renders those).
-// Nothing is rendered before that, and the speaker is never reworded.
+// it down (Whisper), and Claude picks as many moments as I asked for, as ranges of whole sentences. Each moment is a
+// card with the speaker's own words, and each is made at once (clip.ts). The speaker is never reworded.
 
 import { existsSync, readdirSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -19,6 +18,7 @@ import { HALAL } from '../services/brain.ts';
 import { ensurePageFiles, listPages, pageDir } from '../services/pages.ts';
 import { addThread } from '../services/thread.ts';
 import { createVideo, endPlan, getVideo, updateVideo, videoDir, writeScript } from '../services/videos.ts';
+import { queueClip } from './clip.ts';
 import { bare, joinParts, sentencesOf, youtubeId, type Sentence, type Word } from './clip-text.ts';
 import { lookupHadith } from './hadith.ts';
 import { lookupAyat } from './quran.ts';
@@ -35,20 +35,20 @@ export function gentleReturnPage() {
 }
 
 /** The link's card: it shows the work, then becomes the first moment. */
-export function startLecture(link: string, said = ''): Video {
+export function startLecture(link: string, said = '', count = 3): Video {
   const id = youtubeId(link);
   if (!id) throw new HttpError(400, 'Give a YouTube link to the lecture');
   const page = gentleReturnPage();
   ensurePageFiles(page);
   const video = createVideo({ pageId: page.id, title: 'Lecture clips' });
   addThread(video.id, 'you', said.trim() || link.trim());
-  queueLecture(video.id, id, said);
+  queueLecture(video.id, id, said, count);
   return getVideo(video.id);
 }
 
-export function queueLecture(videoId: string, source: string, said: string): Job {
+export function queueLecture(videoId: string, source: string, said: string, count = 3): Job {
   endPlan(videoId);
-  return enqueue('lecture', { videoId, input: { source, said } });
+  return enqueue('lecture', { videoId, input: { source, said, count: Math.max(1, Math.min(8, Math.round(count))) } });
 }
 
 // ---- download ----
@@ -162,7 +162,7 @@ Name every hadith a clip holds, so it can be checked. Never choose a part that r
 
 Never choose a part that: changes or narrows the speaker's meaning when heard alone; gives a ruling or fatwa; argues a disputed point of fiqh or creed between Muslims; is sectarian or political; names or attacks a group or person; is housekeeping, greetings, adverts or questions from the room.
 
-Give the best moments first, 4 to 8 of them when the lecture has that many good ones, fewer when it doesn't. They must not overlap.
+Give the best moments first, as many as asked for when the lecture has that many good ones, fewer when it doesn't. They must not overlap.
 
 The studio's rules:
 ${HALAL.map((r) => `- ${r}`).join('\n')}
@@ -234,7 +234,8 @@ export async function sourcesFor(m: Pick<Moment, 'ayat' | 'hadith' | 'from' | 't
 async function addCards(videoId: string, source: string, info: Info, speaker: string, sentences: Sentence[], moments: Moment[], ctx: JobContext) {
   const page = gentleReturnPage();
   const licence = /creative commons/i.test(info.license ?? '') ? '' : `\n\nThe channel did not put this lecture under a licence that allows clips. Ask ${info.channel || 'them'} before you post.`;
-  // Made last to first, so the best one is at the top of the inbox; this card is the best one.
+  // Made last to first, so the best one is at the top of the list; this card is the best one.
+  const ids: string[] = [];
   for (let i = moments.length - 1; i >= 0; i--) {
     const m = moments[i]!;
     const title = m.title.trim().slice(0, 100) || `Clip ${i + 1}`;
@@ -255,9 +256,11 @@ async function addCards(videoId: string, source: string, info: Info, speaker: st
     updateVideo(id, { caption: [m.post.trim(), speaker && `Speaker: ${speaker}`, `From ${info.channel || 'the lecture'}. Watch the full lecture on YouTube:\nhttps://youtu.be/${source}`].filter(Boolean).join('\n\n') });
     await writeFile(path(videoDir(getVideo(id)), 'project.md'), project(id, title));
     const first = `${clock(m.end - m.start)} long, at ${clock(m.start)} in the lecture. ${m.why.trim()}`;
-    const more = i ? '' : `\n\n${moments.length > 1 ? `I found ${moments.length} moments; the others are in your inbox.` : 'I found one moment.'} Read the words, then press Make it, or delete the card.${licence}`;
+    const more = i ? '' : `${licence}`;
     addThread(id, 'claude', first + more, {}, i ? null : ctx.job.id);
+    ids.unshift(id);
   }
+  return ids;
 }
 
 const project = (id: string, title: string) => `# ${title}
@@ -285,22 +288,31 @@ export async function runLecture(ctx: JobContext) {
     if (!sentences.length) throw new Error('Nobody can be heard speaking in it');
     ctx.progress(0.7, 'Choosing the moments');
     const said = String(ctx.input.said ?? '').replace(/https?:\/\/\S+/g, '').trim();
+    const count = Math.max(1, Math.min(8, Number(ctx.input.count) || 3));
     const answer = await ctx.step('pick', () =>
       ask({
         task: 'pick',
         now: true,
         schema: picked,
         system: SYSTEM,
-        prompt: [`Lecture: ${info.title}`, `Channel: ${info.channel}`, `Description:\n${info.description.slice(0, 1500)}`, said && `What I asked for: ${said}`, `Transcript, one numbered sentence a line (time in the lecture, then the words):\n${sentences.map((s, i) => `${i} (${clock(s.start)}) ${s.text}`).join('\n')}`].filter(Boolean).join('\n\n'),
+        prompt: [`Lecture: ${info.title}`, `Channel: ${info.channel}`, `Description:\n${info.description.slice(0, 1500)}`, `How many clips: ${count}`, said && `What I asked for: ${said}`, `Transcript, one numbered sentence a line (time in the lecture, then the words):\n${sentences.map((s, i) => `${i} (${clock(s.start)}) ${s.text}`).join('\n')}`].filter(Boolean).join('\n\n'),
         videoId,
         jobId: ctx.job.id,
         signal: ctx.signal,
       }),
     );
-    const moments = usable(sentences, answer.moments);
+    const moments = usable(sentences, answer.moments).slice(0, count);
     if (!moments.length) throw new Error('No part of it works as a short clip on its own');
-    ctx.progress(0.95, 'Putting them in your inbox');
-    await addCards(videoId, source, info, answer.speaker.trim(), sentences, moments, ctx);
+    ctx.progress(0.95, 'Making the clips');
+    const ids = await addCards(videoId, source, info, answer.speaker.trim(), sentences, moments, ctx);
+    // Made at once, best first; one that can't start says so on its own card.
+    for (const id of ids) {
+      try {
+        queueClip(id);
+      } catch (err) {
+        addThread(id, 'error', errorText(err));
+      }
+    }
     ctx.log(`${moments.length} moments from ${info.title}`);
   } catch (err) {
     if (!ctx.signal.aborted) addThread(videoId, 'error', `I couldn’t get clips from that lecture: ${errorText(err)}`, {}, ctx.job.id);

@@ -3,43 +3,27 @@ import './index.css';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createBrowserRouter, RouterProvider } from 'react-router';
-import { PageLayout } from '@/components/PageLayout';
+import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { Shell } from '@/components/Shell';
 import { Toaster } from '@/components/ui/sonner';
 import { ApiError, api, loadSavedToken } from '@/lib/api';
 import { connectNative } from '@/lib/native';
 import { connectLive, queryClient } from '@/lib/queries';
-import { BrainPage } from '@/pages/BrainPage';
-import { BoardPage } from '@/pages/BoardPage';
-import { CalendarPage } from '@/pages/CalendarPage';
-import { InboxPage } from '@/pages/InboxPage';
-import { PageBrainPage } from '@/pages/PageBrainPage';
-import { SeriesPage } from '@/pages/SeriesPage';
+import { ClipsPage } from '@/pages/ClipsPage';
 import { ServerPage } from '@/pages/ServerPage';
 import { SignInPage } from '@/pages/SignInPage';
 import { VideoPage } from '@/pages/VideoPage';
+import { VideosPage } from '@/pages/VideosPage';
 
 const router = createBrowserRouter([
   {
     element: <Shell />,
     children: [
-      { path: '/', element: <InboxPage /> },
-      {
-        path: '/p/:pageId',
-        element: <PageLayout />,
-        children: [
-          { index: true, element: <InboxPage /> },
-          { path: 'board', element: <BoardPage /> },
-          { path: 'calendar', element: <CalendarPage /> },
-          { path: 'series', element: <SeriesPage /> },
-          { path: 'brain', element: <PageBrainPage /> },
-        ],
-      },
+      { path: '/clips', element: <ClipsPage /> },
+      { path: '/p/:pageId', element: <VideosPage /> },
       { path: '/v/:videoId', element: <VideoPage /> },
-      { path: '/brain', element: <BrainPage /> },
       { path: '/server', element: <ServerPage /> },
-      { path: '*', element: <InboxPage /> },
+      { path: '*', element: <Navigate to="/clips" replace /> },
     ],
   },
 ]);

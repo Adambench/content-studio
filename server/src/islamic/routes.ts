@@ -48,8 +48,8 @@ export function registerIslamic(app: FastifyInstance) {
   // Its video again without a model: a clip of a lecture from its card, else from my voice.
   app.post<{ Params: { id: string } }>('/api/videos/:id/make-from-voice', async (req) => (isClip(req.params.id) ? queueClip(req.params.id) : queueVoice(req.params.id)));
   app.post('/api/gr/lecture', async (req) => {
-    const body = z.object({ url: z.string().max(500), said: z.string().max(2000).default('') }).parse(req.body ?? {});
-    return startLecture(body.url, body.said);
+    const body = z.object({ url: z.string().max(500), said: z.string().max(2000).default(''), count: z.number().int().min(1).max(8).default(3) }).parse(req.body ?? {});
+    return startLecture(body.url, body.said, body.count);
   });
 
   // The places behind the words ("Look: scenery").

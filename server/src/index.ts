@@ -7,9 +7,11 @@ import { registerJobs } from './jobs/kinds.ts';
 import { startRunner, stopRunner } from './jobs/runner.ts';
 import { sweepUploads } from './services/inputs.ts';
 import { ensureStudioFiles } from './services/brain.ts';
+import { exportPlans } from './services/ideas.ts';
 
 migrate();
 ensureStudioFiles();
+exportPlans();
 registerJobs();
 
 const app = await buildApp();

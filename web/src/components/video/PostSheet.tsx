@@ -1,10 +1,10 @@
-// After Approve: what posting needs, in one place. The caption to copy, the file (download, or into the phone's
+// What posting needs, in one place: the caption to copy, the version on screen (download, or into the phone's
 // gallery), and "Mark as posted". Claude never posts: I do, in Instagram.
 
 import { Copy, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import type { VideoDetail } from '@shared/types';
+import type { Version, VideoDetail } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
@@ -12,10 +12,10 @@ import { mediaUrl } from '@/lib/api';
 import { isNative, saveToPhone } from '@/lib/native';
 import { useVideoActions } from '@/lib/queries';
 
-export function PostSheet({ detail, open, onOpenChange }: { detail: VideoDetail; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function PostSheet({ detail, version: shown, open, onOpenChange }: { detail: VideoDetail; version?: Version | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const v = detail.video;
   const act = useVideoActions(v.id);
-  const version = detail.versions.find((x) => x.n === v.approvedN) ?? detail.versions.at(-1);
+  const version = shown ?? detail.versions.find((x) => x.n === v.approvedN) ?? detail.versions.at(-1);
   const [caption, setCaption] = useState(v.caption);
   useEffect(() => setCaption(v.caption), [v.caption]);
   if (!version) return null;
@@ -39,11 +39,11 @@ export function PostSheet({ detail, open, onOpenChange }: { detail: VideoDetail;
         <DialogHeader>
           <DialogTitle>{v.title}</DialogTitle>
           <DialogDescription>
-            v{version.n} {v.status === 'posted' ? 'posted' : 'approved'}
+            v{version.n}{v.status === 'posted' ? ' · posted' : ''}
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          <Textarea value={caption} onChange={(e) => setCaption(e.currentTarget.value)} onBlur={() => caption !== v.caption && act.update.mutate({ caption })} rows={6} placeholder="Ask Claude for a caption in the thread, or write it here." aria-label="Caption" />
+          <Textarea value={caption} onChange={(e) => setCaption(e.currentTarget.value)} onBlur={() => caption !== v.caption && act.update.mutate({ caption })} rows={6} placeholder="The caption" aria-label="Caption" />
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={copy} disabled={!caption.trim()}>
               <Copy /> Copy caption
@@ -63,6 +63,7 @@ export function PostSheet({ detail, open, onOpenChange }: { detail: VideoDetail;
             )}
           </div>
         </div>
+        {detail.toCheck.length > 0 && v.status !== 'posted' && <p className="text-sm text-you">Before posting, check {detail.toCheck.length === 1 ? 'this source' : 'these sources'} and tick {detail.toCheck.length === 1 ? 'it' : 'them'} in the script: {detail.toCheck.join(', ')}</p>}
         <div className="flex justify-end">
           {v.status === 'posted' ? (
             <Button variant="ghost" onClick={() => act.posted.mutate(false)}>
@@ -70,6 +71,8 @@ export function PostSheet({ detail, open, onOpenChange }: { detail: VideoDetail;
             </Button>
           ) : (
             <Button
+              variant="outline"
+              disabled={detail.toCheck.length > 0}
               onClick={() =>
                 act.posted.mutate(true, {
                   onSuccess: () => {

@@ -1,17 +1,15 @@
-// The rail's other tabs: the script (script.md, Claude's and mine) or, in a page's setup, the page's brief (its
-// CLAUDE.md), the files (what I gave), the terminal.
+// The rail's other tabs: the script (script.md, Claude's and mine), the files (what I gave), the terminal (Claude
+// Code on ai-server, in the video's folder).
 
-import { useQueryClient } from '@tanstack/react-query';
 import { FileAudio, FileImage, FileText, FileVideo, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Input, VideoDetail } from '@shared/types';
 import { Button } from '@/components/ui/button';
 import { mediaUrl } from '@/lib/api';
 import { bytes, secs } from '@/lib/format';
-import { keys, useBrain, useBrainActions, useScript, useVideoActions } from '@/lib/queries';
+import { useScript, useVideoActions } from '@/lib/queries';
 import { useUploads } from '@/lib/uploads';
 import { cn } from '@/lib/utils';
-import { Brief } from '@/pages/PageBrainPage';
 import { TerminalView } from '../TerminalView';
 
 /** script.md: what I say, then ## Notes. Saved as I type; an edit of Claude's shows unless I'm in the middle of mine. */
@@ -50,17 +48,6 @@ export function ScriptTab({ videoId, wide }: { videoId: string; wide?: boolean }
   );
 }
 
-/** The page's CLAUDE.md: who it is, how it talks and looks, its lessons. Claude writes it while setting the page up. */
-export function BriefTab({ detail }: { detail: VideoDetail }) {
-  const qc = useQueryClient();
-  const brain = useBrain();
-  const mine = brain.data?.pages.find((b) => b.pageId === detail.video.pageId);
-  // Claude edits the file itself: read it again as its work comes in.
-  const last = detail.thread.at(-1)?.id;
-  useEffect(() => void qc.invalidateQueries({ queryKey: keys.brain }), [qc, last]);
-  return mine ? <Brief b={mine} /> : null;
-}
-
 const icon = (i: Input) => (i.kind === 'video' ? FileVideo : i.kind === 'audio' ? FileAudio : i.kind === 'image' ? FileImage : FileText);
 
 export function FilesTab({ detail, onAttach }: { detail: VideoDetail; onAttach: () => void }) {
@@ -70,7 +57,7 @@ export function FilesTab({ detail, onAttach }: { detail: VideoDetail; onAttach: 
   return (
     <div className="flex flex-col gap-1">
       <button type="button" onClick={onAttach} className="mb-2 rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground hover:border-foreground/30">
-        {detail.video.kind === 'page' ? 'Drop your logo, kit, fonts, past posts or screenshots anywhere here, or click to pick them.' : 'Drop takes, your voice or photos anywhere on this video, or click to pick them.'}
+        Drop footage, your voice or photos anywhere on this video, or click to pick them.
       </button>
       {uploads.map((u) => (
         <div key={u.id} className="flex items-center gap-3 py-1.5">

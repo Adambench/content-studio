@@ -497,3 +497,21 @@ test('Gentle Return: a link makes clips without Claude Code, and a clip is made 
   assert.equal(get<{ c: number }>("SELECT COUNT(*) AS c FROM jobs WHERE video_id = ? AND kind = 'agent'", made.json.id)!.c, 0);
   await call('POST', `/api/videos/${made.json.id}/stop`, {});
 });
+
+test("a page's ideas: ideas.md, and a video started from one takes its words and leaves the file", async () => {
+  const { writeFileSync } = await import('node:fs');
+  const page = await call<{ id: string; slug: string }>('POST', '/api/pages', { name: 'Ideas page' });
+  writeFileSync(join(dir, 'studio', page.json.slug, 'ideas.md'), '# Ideas\n\n- Quick one\n\n## The long one\n\nWhat I say.\n\n- [ ] a box, not an idea\n\n## Last\n');
+  const ideas = await call<{ title: string; text: string }[]>('GET', `/api/pages/${page.json.id}/ideas`);
+  assert.deepEqual(ideas.json, [
+    { title: 'Quick one', text: '' },
+    { title: 'The long one', text: 'What I say.\n\n- [ ] a box, not an idea' },
+    { title: 'Last', text: '' },
+  ]);
+  const v = await call<V>('POST', '/api/videos', { pageId: page.json.id, idea: 'The long one', go: false });
+  assert.equal(v.json.title, 'The long one');
+  assert.equal(readFileSync(join(v.json.folder, 'script.md'), 'utf8'), 'What I say.\n\n- [ ] a box, not an idea\n');
+  assert.deepEqual((await call<{ title: string }[]>('GET', `/api/pages/${page.json.id}/ideas`)).json.map((i) => i.title), ['Quick one', 'Last']);
+  // Nothing to post yet.
+  assert.equal((await call('POST', `/api/videos/${v.json.id}/posted`, {})).status >= 400, true);
+});

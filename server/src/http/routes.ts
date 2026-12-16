@@ -21,6 +21,7 @@ import { HttpError, notFound, subscribe } from '../lib/util.ts';
 import { addLesson, brain, toggleLesson, writePageFile } from '../services/brain.ts';
 import { forgetDevice, listDevices, newPairCode, pair } from '../services/devices.ts';
 import { appendChunk, deleteInput, getInput, inputPath, listInputs, saveStream, startUpload, updateInput, uploadState } from '../services/inputs.ts';
+import { listIdeas, startIdea } from '../services/ideas.ts';
 import { addNote, deleteNote, listNotes, updateNote } from '../services/notes.ts';
 import { createPage, deletePage, getPage, listPages, updatePage } from '../services/pages.ts';
 import { answer, fixNotes, goNow, makeWhenUploaded, sendMessage, startSetup, stop } from '../services/runs.ts';
@@ -33,7 +34,7 @@ type P = { Params: { id: string } };
 
 export function videoDetail(id: string): VideoDetail {
   const run = listJobs({ videoId: id, active: true }).find((j) => VIDEO_JOBS.includes(j.kind)) ?? null;
-  return { video: getVideo(id), inputs: listInputs(id), versions: listVersions(id), notes: listNotes(id), thread: listThread(id), job: run, clip: isClip(id) };
+  return { video: getVideo(id), inputs: listInputs(id), versions: listVersions(id), notes: listNotes(id), thread: listThread(id), job: run, clip: isClip(id), toCheck: sourcesToCheck(id) };
 }
 
 /** Send a file with HTTP ranges (seeking in a video), or 404. */
@@ -83,6 +84,7 @@ export async function registerApi(app: FastifyInstance) {
     const body = z.object({ about: z.string().optional(), files: z.number().int().min(0).optional() }).passthrough().parse(req.body ?? {});
     return body.about?.trim() || body.files ? startSetup(req.params.id, req.body) : ensureSetup(req.params.id);
   });
+  app.get<P>('/api/pages/:id/ideas', async (req) => listIdeas(req.params.id));
   app.patch<P>('/api/pages/:id', async (req) => updatePage(req.params.id, req.body));
   app.delete<P>('/api/pages/:id', async (req) => {
     deletePage(req.params.id);
@@ -103,8 +105,9 @@ export async function registerApi(app: FastifyInstance) {
   // New, from the inbox's box: with something said, Claude starts at once (that's my go). A YouTube link given to
   // Gentle Return is a lecture to clip: the server does that by itself (islamic/lecture.ts).
   app.post('/api/videos', async (req) => {
-    const body = z.object({ pageId: z.string().optional(), text: z.string().max(20_000).optional(), go: z.boolean().default(true) }).passthrough().parse(req.body ?? {});
+    const body = z.object({ pageId: z.string().optional(), text: z.string().max(20_000).optional(), go: z.boolean().default(true), idea: z.string().max(200).optional() }).passthrough().parse(req.body ?? {});
     if (body.go && body.pageId && youtubeId(body.text ?? '') && getPage(body.pageId).slug === PAGE_SLUG) return startLecture(body.text!, body.text!);
+    if (body.idea && body.pageId) return startIdea(body.pageId, body.idea);
     const video = createVideo(req.body);
     if (body.text?.trim() && body.go) sendMessage(video.id, { text: body.text });
     return getVideo(video.id);
@@ -146,7 +149,12 @@ export async function registerApi(app: FastifyInstance) {
     if (left.length) throw new HttpError(409, `Check ${left.length === 1 ? 'this source' : 'these sources'} first, then put an x in its box in the script’s notes: ${left.join(', ')}`);
     return approveVideo(req.params.id, n);
   });
-  app.post<P>('/api/videos/:id/posted', async (req) => setPosted(req.params.id, z.object({ posted: z.boolean().default(true) }).parse(req.body ?? {}).posted));
+  app.post<P>('/api/videos/:id/posted', async (req) => {
+    const { posted } = z.object({ posted: z.boolean().default(true) }).parse(req.body ?? {});
+    const left = posted ? sourcesToCheck(req.params.id) : [];
+    if (left.length) throw new HttpError(409, `Check ${left.length === 1 ? 'this source' : 'these sources'} first, then put an x in its box in the script’s notes: ${left.join(', ')}`);
+    return setPosted(req.params.id, posted);
+  });
 
   app.post<P>('/api/videos/:id/test-render', async (req) => {
     const body = z.object({ seconds: z.number().min(1).max(120).default(10), inputId: z.string().optional(), gpu: z.boolean().default(true) }).parse(req.body ?? {});
