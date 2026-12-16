@@ -8,6 +8,7 @@ import { KINDS, PLAN_LABEL, PLANS, VIDEO_JOBS, type JobStatus, type Kind, type P
 import { config } from '../config.ts';
 import { all, get, run } from '../db/db.ts';
 import { emit, HttpError, newId, notFound, now } from '../lib/util.ts';
+import { isBusy } from './busy.ts';
 import { pageDir, ensurePageFiles, getPage, slugify } from './pages.ts';
 import { nextEpisode } from './series.ts';
 import { addThread, lastSaid } from './thread.ts';
@@ -50,37 +51,28 @@ function row(id: string): VideoRow {
   return r;
 }
 
-/** Did Claude save version n after my last message (so that's what's waiting, not its words)? */
-function newerThanMyLast(videoId: string, n: number): boolean {
-  const mine = get<{ seq: number }>("SELECT MAX(rowid) AS seq FROM thread WHERE video_id = ? AND kind = 'you'", videoId)?.seq ?? 0;
-  const saved = get<{ seq: number }>("SELECT MAX(rowid) AS seq FROM thread WHERE video_id = ? AND kind = 'version' AND json_extract(data, '$.n') = ?", videoId, n)?.seq ?? 0;
-  return saved > mine;
-}
-
 function summarize(r: VideoRow): VideoSummary {
-  const latest = get<{ id: string; n: number; kind: 'video' | 'carousel'; duration: number | null; slides: number }>('SELECT id, n, kind, duration, slides FROM versions WHERE video_id = ? ORDER BY n DESC LIMIT 1', r.id) ?? null;
+  const latest = get<{ id: string; n: number; kind: 'video' | 'carousel'; duration: number | null; slides: number; created_at: number }>('SELECT id, n, kind, duration, slides, created_at FROM versions WHERE video_id = ? ORDER BY n DESC LIMIT 1', r.id) ?? null;
   const openNotes = get<{ c: number }>("SELECT COUNT(*) AS c FROM notes WHERE video_id = ? AND status = 'open'", r.id)?.c ?? 0;
   const row = get<{ id: string; kind: string; status: JobStatus; step: string | null; progress: number; error: string | null }>(`SELECT id, kind, status, step, progress, error FROM jobs WHERE video_id = ? AND ${JOBS} AND status IN ('queued', 'waiting', 'running') ORDER BY created_at DESC LIMIT 1`, r.id);
   const job = row ? { id: row.id, status: row.status, step: row.step, progress: row.progress } : null;
   const uploading = get<{ c: number }>('SELECT COUNT(*) AS c FROM uploads WHERE video_id = ? AND input_id IS NULL AND updated_at > ?', r.id, now() - 15 * 60_000)?.c ?? 0;
-  const status: VideoStatus = r.posted_at ? 'posted' : r.approved_n ? (r.kind === 'page' ? 'done' : 'ready') : job || uploading ? 'making' : r.plan && !latest ? 'plan' : 'turn';
+  const working = isBusy(r.id);
+  const status: VideoStatus = r.posted_at ? 'posted' : r.approved_n ? (r.kind === 'page' ? 'done' : 'ready') : job || uploading || working ? 'making' : r.plan && !latest ? 'plan' : 'turn';
   const said = lastSaid(r.id);
   let reason = '';
-  if (status === 'making') reason = job ? (job.status === 'waiting' ? row?.error || 'Waiting for Claude’s usage window' : job.step || WORKING[row!.kind]!) : `Uploading ${uploading} file${uploading > 1 ? 's' : ''}`;
+  if (status === 'making') reason = job ? (job.status === 'waiting' ? row?.error || 'Waiting for Claude’s usage window' : job.step || WORKING[row!.kind]!) : uploading ? `Uploading ${uploading} file${uploading > 1 ? 's' : ''}` : 'Claude is on it';
   else if (status === 'ready') reason = `v${r.approved_n} approved`;
   else if (status === 'done') reason = `Set up (v${r.approved_n})`;
   else if (status === 'posted') reason = 'Posted';
   else if (status === 'plan') reason = PLAN_LABEL[r.plan!];
   else if (said?.kind === 'question' && said.data.picked == null) reason = `Claude asks: ${said.text}`;
   else if (said?.kind === 'error') reason = `Stopped: ${said.text}`;
-  else if (latest && newerThanMyLast(r.id, latest.n)) reason = `v${latest.n} ready`;
-  else if (said?.kind === 'claude') reason = said.text.split('\n')[0]!.slice(0, 90);
-  else if (latest) reason = `v${latest.n} ready`;
+  else if (latest) reason = latest.created_at > r.seen_at ? `v${latest.n} to watch` : openNotes ? `v${latest.n} · ${openNotes} note${openNotes > 1 ? 's' : ''} to fix` : `v${latest.n} watched`;
   else {
     const files = get<{ c: number }>('SELECT COUNT(*) AS c FROM inputs WHERE video_id = ?', r.id)?.c ?? 0;
-    reason = files ? `${files} file${files > 1 ? 's' : ''} · say go` : 'New';
+    reason = files ? `${files} file${files > 1 ? 's' : ''} · press Go` : 'New';
   }
-  const newest = get<{ created_at: number }>("SELECT created_at FROM thread WHERE video_id = ? AND kind IN ('claude', 'question', 'version', 'error') ORDER BY rowid DESC LIMIT 1", r.id);
   return {
     id: r.id,
     pageId: r.page_id,
@@ -89,8 +81,8 @@ function summarize(r: VideoRow): VideoSummary {
     kind: r.kind,
     status,
     reason,
-    unseen: !!newest && newest.created_at > r.seen_at,
-    latest,
+    unseen: !!latest && latest.created_at > r.seen_at,
+    latest: latest && { id: latest.id, n: latest.n, kind: latest.kind, duration: latest.duration, slides: latest.slides },
     openNotes,
     job,
     uploading,
@@ -188,7 +180,7 @@ export function updateVideo(id: string, input: unknown): Video {
   if (cur.kind === 'page' && ((patch.pageId && patch.pageId !== cur.page_id) || patch.kind)) throw new HttpError(409, 'A page’s setup stays with its page');
   if (patch.pageId && patch.pageId !== cur.page_id) moveToPage(cur, patch.pageId);
   if (cur.kind === 'page' && (patch.plan || patch.seriesId || patch.plannedFor)) throw new HttpError(409, 'A page’s setup isn’t planned');
-  if (patch.plan && (get('SELECT 1 FROM versions WHERE video_id = ?', id) || get(`SELECT 1 FROM jobs WHERE video_id = ? AND ${JOBS} AND status IN ('queued', 'waiting', 'running')`, id))) throw new HttpError(409, 'It’s already being made');
+  if (patch.plan && (get('SELECT 1 FROM versions WHERE video_id = ?', id) || get(`SELECT 1 FROM jobs WHERE video_id = ? AND ${JOBS} AND status IN ('queued', 'waiting', 'running')`, id) || isBusy(id))) throw new HttpError(409, 'It’s already being made');
   const fresh = row(id); // a move to another page drops the series
   const seriesId = patch.seriesId === undefined ? fresh.series_id : patch.seriesId;
   const next = seriesId && seriesId !== fresh.series_id ? nextEpisode(seriesId, fresh.page_id) : fresh.episode; // refuses another page's series

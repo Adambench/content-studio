@@ -1,8 +1,9 @@
 // What each kind of job does: Claude's runs (engine/agent.ts), a look at each new file, a Gentle Return
 // video from my voice (islamic/voice-video.ts) or from a lecture (islamic/lecture.ts, clip.ts), a timed test render.
 
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync } from 'node:fs';
+import { isAbsolute, join, resolve } from 'node:path';
+import { config } from '../config.ts';
 import { runAgent } from '../engine/agent.ts';
 import { writeTestProject } from '../engine/compose/test.ts';
 import { withGpu } from '../engine/gpu.ts';
@@ -39,6 +40,24 @@ export function registerJobs() {
       mkdirSync(join(out, '..'), { recursive: true });
       await still(path, out, { at: input.kind === 'video' && meta.duration ? Math.min(1, meta.duration / 3) : 0, hdr: meta.hdr, width: 360 });
     }
+  });
+
+  // A HyperFrames project the video's Claude Code asked for (`cs render`), on the GPU, one at a time.
+  registerJob('render', async (ctx) => {
+    const base = videoDir(getVideo(ctx.videoId!));
+    const inStudio = (p: string) => p.startsWith(config.studioDir + '/') || p.startsWith('/tmp/');
+    const at = (p: string) => (isAbsolute(p) ? resolve(p) : resolve(base, p));
+    const project = at(String(ctx.input.project));
+    if (!inStudio(project)) throw new Error('The project must be in the studio or /tmp');
+    if (!existsSync(join(project, 'index.html'))) throw new Error(`No index.html in ${project}`);
+    const out = ctx.input.out ? at(String(ctx.input.out)) : join(base, 'work', `render-${now()}.mp4`);
+    if (!inStudio(out)) throw new Error('The output must be in the studio or /tmp');
+    mkdirSync(join(out, '..'), { recursive: true });
+    const { ms } = await withGpu(
+      () => renderProject(project, out, { gpu: ctx.input.gpu !== false, signal: ctx.signal, onProgress: (f) => ctx.progress(Math.min(0.95, f), 'Rendering') }),
+      (ahead) => ctx.progress(0.02, `Waiting for the GPU (${ahead} ahead)`),
+    );
+    ctx.log(`Rendered ${out} in ${(ms / 1000).toFixed(1)} s`);
   });
 
   // Measures a render on this machine (title and captions, over a file if given) and saves it as a version.

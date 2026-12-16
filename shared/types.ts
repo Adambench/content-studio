@@ -58,7 +58,7 @@ export type VideoSummary = {
   status: VideoStatus;
   /** One line under the title: what's waiting for me, or what Claude is doing. */
   reason: string;
-  /** Something new since I last opened it (a version, a question, an answer). */
+  /** A version I haven't opened yet. */
   unseen: boolean;
   latest: { id: string; n: number; kind: VersionKind; duration: number | null; slides: number } | null;
   openNotes: number;
@@ -159,10 +159,10 @@ export type ThreadItem = {
   createdAt: number;
 };
 
-export const JOB_KINDS = ['agent', 'look', 'voice', 'lecture', 'clip', 'test-render'] as const;
+export const JOB_KINDS = ['agent', 'look', 'voice', 'lecture', 'clip', 'test-render', 'render'] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 /** The jobs a video shows and Stop ends: Claude's runs and what the server makes by itself. */
-export const VIDEO_JOBS: readonly string[] = ['agent', 'voice', 'lecture', 'clip'];
+export const VIDEO_JOBS: readonly string[] = ['agent', 'voice', 'lecture', 'clip', 'render'];
 export type JobStatus = 'queued' | 'waiting' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export type JobLine = { at: number; text: string };

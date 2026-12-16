@@ -1,6 +1,7 @@
 // The API end to end on a throwaway data folder and studio: pages, videos and their folders, the thread, uploads
 // (both kinds), versions, notes and Fix, answers, Approve's guard, the brain files, Claude's guard rails, and who
-// may get in. No server is started (Fastify's inject) and no job runs (Claude isn't called).
+// may get in. No server is started (Fastify's inject), no job runs and no Claude Code starts (what would be typed
+// into it is kept).
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,6 +13,7 @@ import { after, before, test } from 'node:test';
 const dir = mkdtempSync(join(tmpdir(), 'cs-test-'));
 process.env.CONTENT_STUDIO_DATA_DIR = dir;
 process.env.CS_STUDIO_DIR = join(dir, 'studio');
+process.env.CS_NO_TERMINAL = '1';
 
 const { migrate } = await import('./db/db.ts');
 const { ensureStudioFiles } = await import('./services/brain.ts');
@@ -30,6 +32,9 @@ const { captions } = await import('./islamic/kdenlive.ts');
 const { projectXml } = await import('../../cli/kdenlive.ts');
 const { alignWords, clipNotes, framing, safeArabic, sentencesOf, xExpr, youtubeId } = await import('./islamic/clip-text.ts');
 const { momentText, usable } = await import('./islamic/lecture.ts');
+const { typedInTests } = await import('./engine/session.ts');
+/** What was last typed into a video's Claude Code. */
+const typed = (videoId: string) => typedInTests.filter((t) => t.videoId === videoId).at(-1)?.text;
 
 type App = Awaited<ReturnType<typeof buildApp>>;
 let app: App;
@@ -50,7 +55,7 @@ async function call<T = unknown>(method: string, url: string, body?: unknown, he
   return { status: res.statusCode, json: (res.body ? JSON.parse(res.body) : null) as T };
 }
 
-type V = { id: string; folder: string; status: string; reason: string; title: string };
+type V = { id: string; folder: string; status: string; reason: string; title: string; unseen: boolean };
 type Detail = { video: V; inputs: { name: string; role: string }[]; versions: { n: number }[]; notes: { id: string; status: string }[]; thread: { id: string; kind: string; text: string }[]; job: { kind: string } | null };
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -80,17 +85,17 @@ test('a video from the inbox: its folder, files, versions, notes, Fix and Approv
   let detail = (await call<Detail>('GET', `/api/videos/${id}`)).json;
   assert.deepEqual(detail.inputs.map((i) => [i.name, i.role]), [['take1.mp4', 'take'], ['take1-2.mp4', 'take'], ['reply.png', 'proof']]);
   assert.ok(existsSync(join(made.json.folder, 'files/take1-2.mp4')));
-  assert.equal(detail.video.reason, '3 files · say go');
+  assert.equal(detail.video.reason, '3 files · press Go');
 
   // A note needs a version; Approve needs one too.
   assert.equal((await call('POST', `/api/videos/${id}/notes`, { versionN: 1, at: 1, text: 'Late cut' })).status, 400);
   assert.equal((await call('POST', `/api/videos/${id}/approve`, { n: 1 })).status, 400);
 
-  // A message is in the thread at once and queues Claude (the runner isn't started here).
-  const sent = await call<{ kind: string; status: string }>('POST', `/api/videos/${id}/messages`, { text: 'Go, take 3 opens' });
-  assert.deepEqual([sent.json.kind, sent.json.status], ['agent', 'queued']);
+  // A message is typed into the video's Claude Code, with the files it hasn't heard of.
+  const sent = await call<{ ok: boolean }>('POST', `/api/videos/${id}/messages`, { text: 'Go, take 3 opens' });
+  assert.equal(sent.json.ok, true);
+  assert.match(typed(id) ?? '', /Go, take 3 opens[\s\S]*New in files\/: take1\.mp4/);
   detail = (await call<Detail>('GET', `/api/videos/${id}`)).json;
-  assert.equal(detail.thread.at(-1)?.text, 'Go, take 3 opens');
   assert.equal(detail.video.status, 'making');
   await call(`POST`, `/api/videos/${id}/stop`, {});
   assert.equal((await call<Detail>('GET', `/api/videos/${id}`)).json.video.status, 'turn');
@@ -101,14 +106,19 @@ test('a video from the inbox: its folder, files, versions, notes, Fix and Approv
   const v1 = await saveVersion(id, { file: clip, note: 'First cut' });
   assert.equal(v1.n, 1);
   assert.ok(existsSync(join(made.json.folder, 'renders/v1.mp4')) && existsSync(join(made.json.folder, 'renders/v1.jpg')));
-  assert.equal((await call<V[]>('GET', '/api/videos')).json[0]?.reason, 'v1 ready');
+  assert.equal((await call<V[]>('GET', '/api/videos')).json[0]?.reason, 'v1 to watch');
+  assert.equal((await call<V[]>('GET', '/api/videos')).json[0]?.unseen, true);
+  await call('POST', `/api/videos/${id}/seen`, {});
+  const seen = (await call<V[]>('GET', '/api/videos')).json[0]!;
+  assert.deepEqual([seen.unseen, seen.reason], [false, 'v1 watched']);
 
   // Notes collect; Fix sends them all at once; Approve waits until they're done.
   const note = await call<{ id: string; status: string }>('POST', `/api/videos/${id}/notes`, { versionN: 1, at: 0.5, text: 'The cut is late' });
   assert.equal(note.json.status, 'open');
   assert.equal((await call('POST', `/api/videos/${id}/approve`, { n: 1 })).status, 409);
-  const fix = await call<{ kind: string }>('POST', `/api/videos/${id}/fix`, {});
-  assert.equal(fix.json.kind, 'agent');
+  const fix = await call<{ ok: boolean }>('POST', `/api/videos/${id}/fix`, {});
+  assert.equal(fix.json.ok, true);
+  assert.match(typed(id) ?? '', new RegExp(`cs fixed[\\s\\S]*${note.json.id} · v1 at 0:00\\.5: The cut is late`));
   assert.equal((await call<Detail>('GET', `/api/videos/${id}`)).json.notes[0]?.status, 'sent');
   assert.equal((await call('POST', `/api/videos/${id}/fix`, {})).status, 409);
   await call('POST', `/api/videos/${id}/stop`, {});
@@ -139,7 +149,7 @@ test('"Add & make": Claude starts once every shared file is in', async () => {
   await call('PUT', `/api/videos/${v.json.id}/inputs?name=voice.m4a&mime=audio/mp4`, Buffer.alloc(10, 1), { 'content-type': 'audio/mp4' });
   assert.equal((await call<Detail>('GET', `/api/videos/${v.json.id}`)).json.job, null);
   await call('PUT', `/api/videos/${v.json.id}/inputs?name=sky.jpg&mime=image/jpeg`, Buffer.alloc(10, 1), { 'content-type': 'image/jpeg' });
-  assert.equal((await call<Detail>('GET', `/api/videos/${v.json.id}`)).json.job?.kind, 'agent');
+  assert.match(typed(v.json.id) ?? '', /voice\.m4a[\s\S]*sky\.jpg/);
 });
 
 test('Gentle Return: my voice makes the video without Claude, and Approve waits for the sources', async () => {
@@ -281,8 +291,8 @@ test('the board: ideas, series and planned days; Claude starting ends the plan',
 
   // Claude's first run gets the series, and the card leaves the planned columns.
   await call('PUT', `/api/videos/${idea.id}/script`, { text: 'Say this.' });
-  const job = (await call<{ id: string }>('POST', `/api/videos/${idea.id}/messages`, { text: 'Make it' })).json;
-  const prompt = JSON.parse(get<{ input: string }>('SELECT input FROM jobs WHERE id = ?', job.id)!.input).prompt as string;
+  await call('POST', `/api/videos/${idea.id}/messages`, { text: 'Make it' });
+  const prompt = typed(idea.id) ?? '';
   assert.match(prompt, /Episode 1 of the series "Life hacks"[\s\S]*One hadith each\.[\s\S]*script\.md/);
   const after = (await call<{ video: C }>('GET', `/api/videos/${idea.id}`)).json.video;
   assert.deepEqual([after.status, after.plan], ['making', null]);
@@ -296,7 +306,7 @@ test('the board: ideas, series and planned days; Claude starting ends the plan',
 
 test('a new page: its setup studio, how far Claude builds, samples first, its kit, Done once approved', async () => {
   type Pg = { id: string; slug: string; name: string; setupId: string | null };
-  const prompt = (videoId: string) => JSON.parse(get<{ input: string }>("SELECT input FROM jobs WHERE video_id = ? AND kind = 'agent' ORDER BY created_at DESC LIMIT 1", videoId)?.input ?? '{}').prompt as string | undefined;
+  const prompt = typed;
 
   // No name yet: the folder is named after what I said; Claude suggests names and builds from scratch.
   const fresh = (await call<Pg>('POST', '/api/pages', { about: 'Islamic life hacks for busy Muslims. Calm, warm, practical.', mode: 'fresh' })).json;
@@ -306,7 +316,7 @@ test('a new page: its setup studio, how far Claude builds, samples first, its ki
   assert.equal(setup.video.folder, join(dir, 'studio/islamic-life-hacks-for/setup'));
   assert.ok(existsSync(join(dir, 'studio/islamic-life-hacks-for/kit')));
   assert.match(readFileSync(join(dir, 'studio/islamic-life-hacks-for/CLAUDE.md'), 'utf8'), /## Lessons/);
-  assert.equal(setup.job?.kind, 'agent');
+  assert.equal(setup.video.status, 'making');
   assert.equal(setup.thread[0]?.kind, 'you');
   assert.match(prompt(fresh.setupId!) ?? '', /none yet \(suggest 3[\s\S]*scratch[\s\S]*Islamic life hacks/);
 
@@ -322,10 +332,10 @@ test('a new page: its setup studio, how far Claude builds, samples first, its ki
   // With samples on the way, Claude waits for them, then gets my words and how far to build.
   const mine = (await call<Pg>('POST', '/api/pages', { name: 'Qalam & Siwaak', about: 'Luxury miswak pen.', mode: 'mine', files: 1 })).json;
   assert.equal(mine.slug, 'qalam-siwaak');
-  assert.equal((await call<Detail>('GET', `/api/videos/${mine.setupId}`)).json.job, null);
+  assert.equal(typed(mine.setupId!), undefined);
   await call('PUT', `/api/videos/${mine.setupId}/inputs?name=logo.png&mime=image/png`, Buffer.alloc(10, 1), { 'content-type': 'image/png' });
   const after = (await call<Detail>('GET', `/api/videos/${mine.setupId}`)).json;
-  assert.equal(after.job?.kind, 'agent');
+  assert.equal(after.video.status, 'making');
   assert.equal(after.inputs[0]?.role, 'reference');
   assert.match(prompt(mine.setupId!) ?? '', /"Qalam & Siwaak"[\s\S]*from what I gave[\s\S]*logo\.png/);
 
@@ -341,31 +351,6 @@ test('a new page: its setup studio, how far Claude builds, samples first, its ki
   // A page goes only without videos (its setup goes with it).
   assert.equal((await call('DELETE', `/api/pages/${fresh.id}`)).status, 409);
   assert.equal((await call('DELETE', `/api/pages/${mine.id}`)).status, 200);
-});
-
-test('pages set up in bulk (later) wait for spare usage and go one at a time, oldest first', async () => {
-  const { runAgent } = await import('./engine/agent.ts');
-  const { JobWait } = await import('./jobs/queue.ts');
-  const { setSetting } = await import('./db/db.ts');
-  const jobs: { id: string; input: string; video_id: string }[] = [];
-  for (const name of ['Later one', 'Later two']) {
-    const page = (await call<{ id: string }>('POST', '/api/pages', { name })).json;
-    const setup = (await call<V>('POST', `/api/pages/${page.id}/setup`, { about: `${name}: calm, practical tips.`, mode: 'mine', later: true })).json;
-    jobs.push(get<{ id: string; input: string; video_id: string }>("SELECT id, input, video_id FROM jobs WHERE video_id = ? AND kind = 'agent'", setup.id)!);
-  }
-  assert.ok(jobs.every((j) => JSON.parse(j.input).background === true));
-  // Only the waiting is tried here (a run that goes would start Claude).
-  const wait = (id: string) => runAgent({ job: { id }, input: { background: true } } as never).then(() => 'ran', (e: unknown) => (e instanceof JobWait ? e.message : String(e)));
-  assert.match(await wait(jobs[1]!.id), /run before it/);
-  setSetting('claudeUsage', { sevenDay: { utilization: 0.97, resetsAt: Date.now() + 3_600_000 }, updatedAt: Date.now() });
-  assert.match(await wait(jobs[0]!.id), /weekly usage to come down \(97 %\)/);
-  setSetting('claudeUsage', null);
-  // Go (what I press never waits) starts a held one now, with what it was going to say.
-  const now = (await call<{ id: string }>('POST', `/api/videos/${jobs[1]!.video_id}/go`)).json;
-  assert.equal(get<{ status: string }>('SELECT status FROM jobs WHERE id = ?', jobs[1]!.id)!.status, 'cancelled');
-  const input = JSON.parse(get<{ input: string }>('SELECT input FROM jobs WHERE id = ?', now.id)!.input);
-  assert.equal(input.background, undefined);
-  assert.match(input.prompt, /^Set this page up\.[\s\S]*from what I gave[\s\S]*Later two: calm, practical tips\.[\s\S]*Go: set it up/);
 });
 
 test('the brain is files: halal locked in the studio CLAUDE.md, ticked lessons copied into it', async () => {

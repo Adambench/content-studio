@@ -5,7 +5,7 @@
 
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
-import { basename, extname, join } from 'node:path';
+import { basename, extname, join, resolve as resolvePath } from 'node:path';
 import { Readable } from 'node:stream';
 import type { KdenliveParts } from '../shared/kdenlive.ts';
 import type { Brain, ClaudeCall, Job, Page, Plan, Series, ThreadItem, Video, VideoDetail, VideoSummary } from '../shared/types.ts';
@@ -48,6 +48,12 @@ const HELP = `cs — Content Studio from the terminal
                                       in them, that are free to use
   cs gr kdenlive <video> [--send]     open one made with that look in Kdenlive on this computer, and send back what I
                                       export (--send: only send what's already exported)
+In a video's terminal (its Claude Code; --video <video> elsewhere):
+  cs save <file.mp4 | slide.png…> [--note "what changed"]   the next version to watch
+  cs fixed <version> <note id…> [--reply "one line"]       notes fixed in that version
+  cs lesson page|all "<one sentence>"                      a rule for every next video (this page, or all)
+  cs render <project folder> [out.mp4]                     HyperFrames on the GPU, one at a time; prints the file
+  cs title "<a few words>" · cs caption "<Instagram caption>"
   cs runs [video]                     what each Claude run cost: turns, biggest context, weighted tokens, usage
   cs todo                             pipeline fixes the videos' Claude asked for (~/studio/pipeline-todo.md)
 
@@ -98,6 +104,8 @@ async function pageId(q: string): Promise<string> {
 }
 
 async function videoId(q: string | undefined): Promise<string> {
+  // In a video's terminal, that video.
+  if (!q && process.env.CS_VIDEO) return process.env.CS_VIDEO;
   if (!q) throw new Error('Which video?');
   const all = await api<VideoSummary[]>('/api/videos');
   const l = q.toLowerCase();
@@ -156,6 +164,7 @@ async function main() {
   const about = flag('about');
   const send = args[0] === 'gr' && flag('send') === 'true';
   const noOpen = args[0] === 'gr' && flag('no-open') === 'true';
+  const here = { video: flag('video'), note: flag('note'), reply: flag('reply') };
   const [cmd, ...rest] = args;
   switch (cmd) {
     case undefined:
@@ -252,9 +261,51 @@ async function main() {
     case 'go':
     case 'fix': {
       const id = await videoId(rest[0]);
-      const job = cmd === 'say' ? await api<Job>(`/api/videos/${id}/messages`, { body: { text: rest.slice(1).join(' ') } }) : await api<Job>(`/api/videos/${id}/${cmd}`, { body: {} });
+      const job = cmd === 'say' ? await api<Job | { ok: true }>(`/api/videos/${id}/messages`, { body: { text: rest.slice(1).join(' ') } }) : await api<Job | { ok: true }>(`/api/videos/${id}/${cmd}`, { body: {} });
+      if ('ok' in job) return console.log('typed into its Claude Code (watch it in the app’s terminal)');
       if (wait) return follow(id, job, all);
       return console.log(`${short(job.id)} ${job.status}`);
+    }
+    case 'save': {
+      if (!rest.length) throw new Error('Usage: cs save <file.mp4 | slide.png…> [--note "…"]');
+      const files = rest.map((f) => resolvePath(f));
+      for (const f of files) if (!existsSync(f)) throw new Error(`No file ${f}`);
+      const video = /\.(mp4|mov|webm|mkv)$/i.test(files[0]!);
+      const v = await api<{ n: number; duration: number | null }>(`/api/videos/${await videoId(here.video)}/versions`, { body: video ? { file: files[0], note: here.note } : { slides: files, note: here.note } });
+      return console.log(`saved v${v.n}${v.duration ? ` (${v.duration.toFixed(1)} s)` : ''}: it's in the app`);
+    }
+    case 'fixed': {
+      const [vn, ...ids] = rest;
+      if (!vn || !ids.length) throw new Error('Usage: cs fixed <version> <note id…> [--reply "…"]');
+      await api(`/api/videos/${await videoId(here.video)}/notes/fixed`, { body: { version: Number(vn.replace(/^v/, '')), ids, reply: here.reply } });
+      return console.log(`${ids.length} marked fixed in v${vn.replace(/^v/, '')}`);
+    }
+    case 'lesson': {
+      const [scope, ...words] = rest;
+      if ((scope !== 'page' && scope !== 'all') || !words.length) throw new Error('Usage: cs lesson page|all "<one sentence>"');
+      const d = await api<VideoDetail>(`/api/videos/${await videoId(here.video)}`);
+      await api('/api/brain/lessons', { body: { scope: scope === 'all' ? 'all' : d.video.pageId, text: words.join(' ') } });
+      return console.log('recorded');
+    }
+    case 'render': {
+      const [project, out] = rest;
+      if (!project) throw new Error('Usage: cs render <project folder> [out.mp4]');
+      const id = await videoId(here.video);
+      const target = resolvePath(out ?? `work/render-${Date.now()}.mp4`);
+      let j = await api<Job>(`/api/videos/${id}/render`, { body: { project: resolvePath(project), out: target, gpu: !opt.cpu } });
+      while (['queued', 'waiting', 'running'].includes(j.status)) {
+        await new Promise((r) => setTimeout(r, 2000));
+        j = await api<Job>(`/api/jobs/${j.id}`);
+      }
+      if (j.status !== 'done') throw new Error(`render ${j.status}${j.error ? `: ${j.error}` : ''}`);
+      return console.log(target);
+    }
+    case 'title':
+    case 'caption': {
+      const text = rest.join(' ').trim();
+      if (!text) throw new Error(`Usage: cs ${cmd} "<text>"`);
+      await api(`/api/videos/${await videoId(here.video)}`, { method: 'PATCH', body: { [cmd]: text } });
+      return console.log(`${cmd} set`);
     }
     case 'stop':
       await api(`/api/videos/${await videoId(rest[0])}/stop`, { body: {} });

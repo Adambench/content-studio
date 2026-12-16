@@ -8,6 +8,7 @@ import { config } from '../config.ts';
 import { get } from '../db/db.ts';
 import { claudeStatus, claudeUsage, listCalls } from '../engine/claude.ts';
 import { chromeInstalled } from '../engine/render.ts';
+import { endSession } from '../engine/session.ts';
 import { thumbPath } from '../jobs/kinds.ts';
 import { isClip } from '../islamic/clip.ts';
 import { youtubeId } from '../islamic/clip-text.ts';
@@ -22,12 +23,12 @@ import { addLesson, brain, toggleLesson, writePageFile } from '../services/brain
 import { forgetDevice, listDevices, newPairCode, pair } from '../services/devices.ts';
 import { appendChunk, deleteInput, getInput, inputPath, listInputs, saveStream, startUpload, updateInput, uploadState } from '../services/inputs.ts';
 import { listIdeas, startIdea } from '../services/ideas.ts';
-import { addNote, deleteNote, listNotes, updateNote } from '../services/notes.ts';
+import { addNote, deleteNote, listNotes, markFixed, updateNote } from '../services/notes.ts';
 import { createPage, deletePage, getPage, listPages, updatePage } from '../services/pages.ts';
 import { answer, fixNotes, goNow, makeWhenUploaded, sendMessage, startSetup, stop } from '../services/runs.ts';
 import { createSeries, deleteSeries, listSeries, updateSeries } from '../services/series.ts';
 import { listThread } from '../services/thread.ts';
-import { getVersion, listVersions, versionFiles } from '../services/versions.ts';
+import { getVersion, listVersions, saveVersion, versionFiles } from '../services/versions.ts';
 import { approveVideo, createVideo, deleteVideo, ensureSetup, getVideo, listVideos, markSeen, readScript, setPosted, updateVideo, writeScript } from '../services/videos.ts';
 
 type P = { Params: { id: string } };
@@ -116,6 +117,7 @@ export async function registerApi(app: FastifyInstance) {
   app.patch<P>('/api/videos/:id', async (req) => updateVideo(req.params.id, req.body));
   app.delete<P>('/api/videos/:id', async (req) => {
     stop(req.params.id);
+    endSession(req.params.id);
     deleteVideo(req.params.id);
     return { ok: true };
   });
@@ -159,6 +161,21 @@ export async function registerApi(app: FastifyInstance) {
   app.post<P>('/api/videos/:id/test-render', async (req) => {
     const body = z.object({ seconds: z.number().min(1).max(120).default(10), inputId: z.string().optional(), gpu: z.boolean().default(true) }).parse(req.body ?? {});
     return enqueue('test-render', { videoId: getVideo(req.params.id).id, input: body });
+  });
+
+  // What the video's Claude Code tells the app (`cs save`, `cs render`, `cs fixed`): from ai-server itself.
+  app.post<P>('/api/videos/:id/versions', async (req) => {
+    const body = z.object({ file: z.string().optional(), slides: z.array(z.string()).max(20).optional(), note: z.string().max(300).optional() }).parse(req.body ?? {});
+    return saveVersion(getVideo(req.params.id).id, body);
+  });
+  app.post<P>('/api/videos/:id/render', async (req) => {
+    const body = z.object({ project: z.string().min(1), out: z.string().optional(), gpu: z.boolean().default(true) }).parse(req.body ?? {});
+    return enqueue('render', { videoId: getVideo(req.params.id).id, input: body });
+  });
+  app.post<P>('/api/videos/:id/notes/fixed', async (req) => {
+    const body = z.object({ ids: z.array(z.string()).min(1), version: z.number().int().min(1), reply: z.string().max(300).optional() }).parse(req.body ?? {});
+    markFixed(getVideo(req.params.id).id, body.ids, body.version, body.reply ?? null);
+    return { ok: true };
   });
 
   // ------------------------------------------------------------ notes

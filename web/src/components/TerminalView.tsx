@@ -7,7 +7,8 @@ import { useEffect, useRef } from 'react';
 import { wsUrl } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-export function TerminalView({ path, className }: { path: string; className?: string }) {
+/** When the session ends (Claude Code quit), a key starts it again. */
+export function TerminalView({ path, className, focus }: { path: string; className?: string; focus?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -23,23 +24,40 @@ export function TerminalView({ path, className }: { path: string; className?: st
     term.loadAddon(fit);
     term.open(el);
     fit.fit();
-    const ws = new WebSocket(wsUrl(`${path}${path.includes('?') ? '&' : '?'}cols=${term.cols}&rows=${term.rows}`));
-    ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : '');
-    ws.onclose = () => term.write('\r\n\x1b[90m[closed]\x1b[0m\r\n');
-    const input = term.onData((d) => ws.readyState === WebSocket.OPEN && ws.send(d));
+    let ws: WebSocket;
+    let gone = false;
+    let ended = false;
+    const connect = () => {
+      ended = false;
+      ws = new WebSocket(wsUrl(`${path}${path.includes('?') ? '&' : '?'}cols=${term.cols}&rows=${term.rows}`));
+      ws.onmessage = (e) => term.write(typeof e.data === 'string' ? e.data : '');
+      ws.onclose = () => {
+        if (gone) return;
+        ended = true;
+        term.write('\r\n\x1b[90mClaude Code stopped. Press a key to start it again.\x1b[0m\r\n');
+      };
+    };
+    connect();
+    const input = term.onData((d) => {
+      if (ended) {
+        term.reset();
+        connect();
+      } else if (ws.readyState === WebSocket.OPEN) ws.send(d);
+    });
     const resize = () => {
       fit.fit();
       if (ws.readyState === WebSocket.OPEN) ws.send(`\u0000${JSON.stringify({ cols: term.cols, rows: term.rows })}`);
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
-    term.focus();
+    if (focus) term.focus();
     return () => {
+      gone = true;
       ro.disconnect();
       input.dispose();
       ws.close();
       term.dispose();
     };
-  }, [path]);
+  }, [path, focus]);
   return <div ref={box} className={cn('overflow-hidden rounded-xl border bg-[#0a0a0c] p-2', className)} data-terminal />;
 }

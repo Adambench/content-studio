@@ -32,7 +32,7 @@ function useWaiting() {
   const videos = useVideos();
   const pages = usePages();
   const clips = pages.data?.find((p) => p.slug === CLIPS_SLUG)?.id;
-  const waiting = (pageId?: string) => (videos.data ?? []).filter((v) => v.status === 'turn' && v.kind !== 'page' && v.unseen && (pageId ? v.pageId === pageId : v.pageId !== clips)).length;
+  const waiting = (pageId?: string) => (videos.data ?? []).filter((v) => v.status !== 'making' && v.status !== 'posted' && v.kind !== 'page' && v.unseen && (pageId ? v.pageId === pageId : v.pageId !== clips)).length;
   return { waiting, clips };
 }
 

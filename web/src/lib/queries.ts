@@ -56,9 +56,9 @@ export function useVideoActions(id: string) {
   const done = () => refresh(qc, id);
   const post = <T,>(path: string, body: unknown = {}) => api<T>(`/api/videos/${id}/${path}`, { body });
   return {
-    say: useMutation({ mutationFn: (text: string) => post<Job>('messages', { text }), onSuccess: done }),
-    go: useMutation({ mutationFn: () => post<Job>('go'), onSuccess: done }),
-    fix: useMutation({ mutationFn: () => post<Job>('fix'), onSuccess: done }),
+    say: useMutation({ mutationFn: (text: string) => post<Job | { ok: true }>('messages', { text }), onSuccess: done }),
+    go: useMutation({ mutationFn: () => post<Job | { ok: true }>('go'), onSuccess: done }),
+    fix: useMutation({ mutationFn: () => post<Job | { ok: true }>('fix'), onSuccess: done }),
     stop: useMutation({ mutationFn: () => post('stop'), onSuccess: done }),
     answer: useMutation({ mutationFn: (v: { itemId: string; option: number }) => post<Job>('answer', v), onSuccess: done }),
     approve: useMutation({ mutationFn: (n: number) => post<Video>('approve', { n }), onSuccess: done }),

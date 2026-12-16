@@ -98,6 +98,5 @@ export function FilesTab({ detail, onAttach }: { detail: VideoDetail; onAttach: 
 
 /** Claude Code's own screen on this video's session: the same Claude as the thread, without the app around it. */
 export function TerminalTab({ detail }: { detail: VideoDetail }) {
-  if (detail.job) return <p className="text-sm text-muted-foreground">Claude is working on this video: its session opens here once it’s done (or Stop it).</p>;
-  return <TerminalView path={`/api/terminal?videoId=${detail.video.id}`} className="min-h-0 flex-1" />;
+  return <TerminalView key={detail.video.id} path={`/api/terminal?videoId=${detail.video.id}`} className="min-h-0 flex-1" />;
 }
