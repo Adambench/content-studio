@@ -59,5 +59,10 @@ export function TerminalView({ path, className, focus }: { path: string; classNa
       term.dispose();
     };
   }, [path, focus]);
-  return <div ref={box} className={cn('overflow-hidden rounded-xl border bg-[#0a0a0c] p-2', className)} data-terminal />;
+  // xterm fits the inner box: padding on it would push the last row out of sight.
+  return (
+    <div className={cn('flex overflow-hidden rounded-xl border bg-[#0a0a0c] p-2', className)} data-terminal>
+      <div ref={box} className="min-h-0 min-w-0 flex-1" />
+    </div>
+  );
 }
